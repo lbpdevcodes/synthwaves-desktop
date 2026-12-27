@@ -80,6 +80,14 @@ describe("which folders are shown", () => {
   });
 });
 
+describe("a folder whose server doesn't say what was watched", () => {
+  it("is neither watched nor not", () => {
+    expect(foldersFor([folder("Unknown")], ANY)).toHaveLength(1);
+    expect(foldersFor([folder("Unknown")], wanting({ watched: "yes" }))).toEqual([]);
+    expect(foldersFor([folder("Unknown")], wanting({ watched: "no" }))).toEqual([]);
+  });
+});
+
 describe("the genres to choose from", () => {
   it("are those of movies and folders, once each, A to Z", () =>
     expect(

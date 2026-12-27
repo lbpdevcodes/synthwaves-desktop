@@ -17,7 +17,7 @@ export const ANY: Wanted = { kind: "any", genre: null, watched: "any" };
 export const narrows = ({ kind, genre, watched }: Wanted): boolean =>
   kind !== "any" || genre !== null || watched !== "any";
 
-const fits = ({ genre, watched }: Wanted, genres: string[] | undefined, seen: boolean) =>
+const fits = ({ genre, watched }: Wanted, genres: string[] | undefined, seen: boolean | null) =>
   (genre === null || (genres ?? []).includes(genre)) && (watched === "any" || seen === (watched === "yes"));
 
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -34,11 +34,12 @@ export const moviesFor = (movies: Movie[], wanted: Wanted, order: Order): Movie[
     ? movies.filter(({ genres, finished }) => fits(wanted, genres, finished)).sort(IN_ORDER[order])
     : [];
 
-// A show or a collection is watched once all of it is.
+// A show or a collection is watched once all of it is. An older server doesn't say, so there it is neither.
 export const foldersFor = (folders: Folder[], wanted: Wanted): Folder[] =>
   folders.filter(
     ({ kind, genres, finished_count, videos_count }) =>
-      (wanted.kind === "any" || wanted.kind === kind) && fits(wanted, genres, (finished_count ?? 0) >= videos_count),
+      (wanted.kind === "any" || wanted.kind === kind) &&
+      fits(wanted, genres, finished_count === undefined ? null : finished_count >= videos_count),
   );
 
 export const genresOf = (folders: Folder[], movies: Movie[]): string[] =>
