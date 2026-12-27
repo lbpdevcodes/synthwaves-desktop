@@ -86,9 +86,11 @@ the pretend server first.
 
 ## Releases
 
-- **Merging to `main` publishes a release** (`.github/workflows/release.yml`), unless only
-  Markdown changed. It runs the checks, builds and signs for each system, and publishes to
-  GitHub Releases together or not at all.
+- **A release is started by hand:** `gh workflow run Release`, or Run workflow on the Actions
+  tab. It tests, builds and signs what is on `main` for each system, and publishes to GitHub
+  Releases together or not at all (`.github/workflows/release.yml`).
+- A pull request is tested on Linux only (`ci.yml`), so trouble that only Windows or a Mac
+  has shows at the next release.
 - The version is Cargo.toml's first two numbers and the number of the release run, so nobody
   raises it by hand (`scripts/release-config.ts`).
 - Installed copies read `latest.json` from the newest release (`scripts/latest.ts`). They

@@ -1,26 +1,23 @@
+# Tests and lint for every pull request, on Linux alone so that nobody waits. release.yml runs them on all
+# three systems before it publishes.
 name: CI
 
 on:
   pull_request:
-  # release.yml runs the same checks before it builds a release.
-  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   app:
-    strategy:
-      fail-fast: false
-      matrix:
-        # GitHub is short of its ARM Macs, and a job that waits 15 minutes for one is cancelled.
-        os: [macos-15-intel, windows-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The rule on main asks for this name.
+    name: app (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,18 +25,17 @@ jobs:
           node-version: 24
           cache: npm
       - name: Linux libraries
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev patchelf
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests start from what the last release built.
+          shared-key: app
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
       - run: npm run lint
       - run: cargo test --workspace --no-fail-fast
-      - name: The app
-        if: github.event_name == 'pull_request'
-        run: npm run tauri build -- --no-bundle
