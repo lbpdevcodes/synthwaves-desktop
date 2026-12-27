@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServer } from "../lib/context";
 import { isBetween, useKept } from "../lib/preference";
+import { useAirPlay, type AirPlay } from "./airplay";
 import { Deck } from "./deck";
 import { bindControls, describeTrack, showPlayback } from "./media-session";
 import { playbackTime } from "./playback-time";
@@ -55,6 +56,7 @@ export interface Player extends PlayerActions {
   muted: boolean;
   playing: boolean;
   hasNext: boolean;
+  airPlay: AirPlay;
   // Why the song won't play, until something else is tried.
   trouble: unknown;
 }
@@ -82,6 +84,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [muted, setMuted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [trouble, setTrouble] = useState<unknown>(null);
+  const airPlay = useAirPlay(audio);
   const recorded = useRef(false);
   const track = queue?.tracks[queue.index] ?? null;
   const session = "mediaSession" in navigator ? navigator.mediaSession : null;
@@ -246,9 +249,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       muted,
       playing,
       trouble,
+      airPlay,
       hasNext: queue !== null && advance(queue, repeat) !== null,
     }),
-    [actions, queue, track, repeat, volume, muted, playing, trouble],
+    [actions, queue, track, repeat, volume, muted, playing, trouble, airPlay],
   );
 
   return (

@@ -87,6 +87,10 @@ the pretend server first.
     place is saved every ten seconds, on pause and on close. Quitting while it plays can
     lose up to ten seconds. The music's volume is the video's too.
     `player/full-screen.tsx` sits in the frame, so the next episode keeps the whole screen.
+  - AirPlay (`player/airplay.ts`) and picture in picture (`player/picture.ts`) are the web view's own,
+    with no Rust. Both must be asked for right in the click or key, with nothing awaited before. The
+    floating window has its own buttons, so its state comes from events. It ends with its episode,
+    since the next is another element, which may not float by itself.
   - Now Playing (`frame/now-playing.tsx`, ⌘0 or the cover) lies over the page, above the
     player bar, whose seek line is its horizon. Going anywhere closes it.
   - `lists/` is what a song list can do, as plain logic: sort, choose several rows, find
@@ -167,6 +171,14 @@ the pretend server first.
   would start the video over and save that.
 - WebKit on a Mac doesn't focus a button when it is clicked, but other web views do. A
   control that hides then takes the focus with it, so the video takes it back.
+
+## Found out about AirPlay and picture in picture (SYN-212)
+
+- WebKit reports a speaker only once an element has something loaded, and says there is none for a
+  moment each time a new link loads. Hence the wait in `useAirPlay`.
+- A floating video goes on floating when its `src` changes. Leaving the page ends it.
+- Leaving picture in picture pauses a video whose window can't be seen, and not one that can.
+- Playwright's WebKit never offers AirPlay. The tests play its part.
 
 ## Found out while building the editing (SYN-198)
 

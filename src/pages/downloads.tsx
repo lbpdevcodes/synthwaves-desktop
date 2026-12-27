@@ -57,7 +57,7 @@ function Here({ kept }: { kept: Download[] }) {
       <p className="text-muted">
         {songsAndLength(songs)}. {room(size)} on this computer.
       </p>
-      <div className="flex items-center gap-2 pt-3 pb-5">
+      <div className="flex flex-wrap items-center gap-2 pt-3 pb-5">
         <TextButton main onClick={() => play.inOrder(songs)}>
           <PlayIcon className="size-4" /> Play all
         </TextButton>

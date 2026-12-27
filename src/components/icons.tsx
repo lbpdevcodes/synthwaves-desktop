@@ -112,6 +112,8 @@ export const SubtitlesIcon = drawn(
 );
 export const FullScreenIcon = drawn(<path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5" />);
 export const LeaveFullScreenIcon = drawn(<path d="M9 4v5H4M15 20v-5h5M20 9h-5V4M4 15h5v5" />);
+export const AirPlayIcon = drawn(<path d="M7 17H4V5h16v12h-3M12 14l5.5 6.5h-11z" />);
+export const PictureIcon = drawn(<path d="M20 10V5H4v14h6M13 13h7v6h-7z" />);
 // An arrow round, with the seconds inside it.
 const skip = (seconds: number, arrow: string) =>
   drawn(
