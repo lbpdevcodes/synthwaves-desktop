@@ -43,14 +43,21 @@ the pretend server first.
     address after it is joined.
   - A song or video plays from R2, whoever's account, or from the server itself. The page's
     policy can't know the server when it is built, so its `media-src` is any `https:`, and
-    `stream` is what checks a link.
+    `stream` is what checks a link. An upload's link is checked the same way (`keeps_files`).
   - `/api/v1` takes a token, not the session. The core trades one for the other, keeps the
     token in memory, and lets the page reach only what it edits (`EDITABLE`). The rest of
     `/api/v1` hands out secrets.
+  - Uploads (`uploads.rs`) do what the API repo's `bin/import_music` does: read the tags
+    (`song_file.rs`), send the file from the disk to storage by a signed link (`storage.rs`), then
+    file it at `/api/import/tracks`. `POST /api/v1/tracks` would leave it untagged until somebody
+    runs `synthwaves process`. They go one at a time, because the server makes a missing album
+    and two at once could make it twice.
   - `Http` never follows a redirect: where a song's redirect leads is the answer.
     Every write sends `Origin`, which the server's `csrf()` asks for.
 - **`src-tauri`** is the window, the menu, the password store, covers and commands. A
   command is named in three places: `main.rs`, `build.rs`, `capabilities/main.json`.
+  - `uploads.rs` opens the file chooser and takes files dropped on the window. The page
+    (`frame/uploads.tsx`) hears names and progress, never a path.
 - **`src`** is the page (React). `lib/server.ts` says what it needs from outside,
   `lib/tauri.ts` is the only file that talks to Tauri, and `scenes/fake.ts` is the
   pretend server.
@@ -120,7 +127,7 @@ the pretend server first.
   no media keys.
 
 - Windows and Linux have never been run. Linux was built and tested in a Debian
-  container. Windows has not been compiled yet: CI is set up but has not started.
+  container, and CI builds and tests all three systems.
 - The bundle id is `fm.synthwaves.desktop` while the Swift app is still in use. The
   release that replaces it takes over the Swift app's id (SYN-190, step 6).
 - Port 1450, because 1430 is another project's.

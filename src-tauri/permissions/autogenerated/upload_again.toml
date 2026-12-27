@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upload-again"
+description = "Enables the upload_again command without any pre-configured scope."
+commands.allow = ["upload_again"]
+
+[[permission]]
+identifier = "deny-upload-again"
+description = "Denies the upload_again command without any pre-configured scope."
+commands.deny = ["upload_again"]

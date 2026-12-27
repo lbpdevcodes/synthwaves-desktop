@@ -18,10 +18,11 @@ import { QueuePanel } from "./queue-panel";
 import { ScrollerProvider } from "./scroller";
 import { PLACES, Sidebar } from "./sidebar";
 import { Toolbar } from "./toolbar";
+import { Uploads } from "./uploads";
 
 const VOLUME_STEP = 0.1;
 // These open something of their own, so a question in the way goes.
-const OPENS = ["jump", "search", "queue", "now_playing", "new_playlist"];
+const OPENS = ["jump", "search", "queue", "now_playing", "new_playlist", "upload", "upload_folder"];
 
 // The window: the sidebar, search always on top, the page, the queue beside it and the player below.
 export function Frame({ onSignOut }: { onSignOut(): void }) {
@@ -84,6 +85,7 @@ function Window({ onSignOut }: { onSignOut(): void }) {
           {nowPlaying && <NowPlaying besideQueue={queueShown} onClose={() => showNowPlaying(false)} />}
           {queueShown && <QueuePanel onClose={() => showQueue(false)} />}
         </div>
+        <Uploads besideQueue={queueShown} watching={watching} />
         {jumping && <Jump onClose={() => setJumping(false)} />}
         <PlayerBar
           queueShown={queueShown}
@@ -138,6 +140,8 @@ function useActions({
     search: unseen(onSearch),
     now_playing: unseen(onNowPlaying),
     new_playlist: unseen(onNewPlaylist),
+    upload: unseen(() => void server.uploads.choose("files")),
+    upload_folder: unseen(() => void server.uploads.choose("folders")),
     // The history can hold pages from before this sign-in, which have no number or come before the first.
     back: () => void (pageNumber() > 0 && navigate(-1)),
     forward: () => void navigate(1),

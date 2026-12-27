@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useServer } from "../lib/context";
 import { isNotFound } from "../lib/trouble";
-import { useLibrary, type Artist } from "../library";
+import { useLibrary, WITHOUT_MUSIC, type Artist } from "../library";
 import { usePlayer } from "../player/player";
 import { asQueued, type ListedTrack } from "../player/queue";
 import type { Changes } from "./drafts";
@@ -38,9 +38,6 @@ export interface AlbumDetail {
 
 // An artist's own albums. They are listed with the ones they only sing on.
 export const ownAlbums = ({ id, albums }: Artist) => albums.filter((album) => album.artist_id === id);
-
-// Every list that shows music may hold what was edited.
-const WITHOUT_MUSIC: unknown[] = ["videos", "show", "video"];
 
 export function useLibraryEdits() {
   const server = useServer();

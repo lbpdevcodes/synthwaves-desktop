@@ -17,6 +17,11 @@
     "allow-sign-out",
     "allow-signed-in",
     "allow-stream",
-    "allow-subtitles"
+    "allow-subtitles",
+    "allow-choose-uploads",
+    "allow-clear-uploads",
+    "allow-stop-uploads",
+    "allow-upload-again",
+    "allow-uploads"
   ]
 }

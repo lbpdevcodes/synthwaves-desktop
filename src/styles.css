@@ -332,6 +332,72 @@
     gap: 0.75rem;
   }
 
+  /* Music on its way in, in the corner above the player. */
+  .uploads {
+    position: fixed;
+    z-index: 30;
+    bottom: 5.75rem;
+    display: flex;
+    flex-direction: column;
+    width: 22rem;
+    max-height: min(24rem, calc(100% - 10rem));
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.625rem;
+    background: var(--color-surface);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  }
+
+  .upload {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.25rem;
+    padding-block: 0.25rem;
+    /* A big folder is a long list, and only what shows is worth drawing. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 2.25rem;
+  }
+
+  .upload-line {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--color-line);
+
+    & > span {
+      display: block;
+      height: 100%;
+      background: var(--color-primary-strong);
+      transition: width 200ms linear;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      & > span {
+        transition: none;
+      }
+    }
+  }
+
+  /* Over the whole window while files are held there. The system has the pointer, so this takes none. */
+  .drop-here {
+    position: fixed;
+    z-index: 60;
+    inset: 0.5rem;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--color-primary-strong);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--color-canvas) 85%, transparent);
+    pointer-events: none;
+
+    & p {
+      font-family: var(--font-display);
+      font-size: 1.75rem;
+      font-weight: 600;
+    }
+  }
+
   /* How an edit went, over the foot of the page. */
   .said {
     position: fixed;

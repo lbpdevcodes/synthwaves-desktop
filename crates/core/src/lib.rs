@@ -8,10 +8,15 @@ mod error;
 mod home;
 pub mod http;
 mod session;
+mod song_file;
+pub mod storage;
 mod token;
+mod uploads;
 
 pub use client::{Change, Media, Picture, Synthwaves};
 pub use error::Error;
 pub use home::Home;
 pub use session::{Secrets, Session, SignIn};
+pub use song_file::{SongFile, music_endings, music_in};
 pub use token::Token;
+pub use uploads::{Progress, Upload, Uploads};

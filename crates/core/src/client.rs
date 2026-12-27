@@ -1,11 +1,15 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 use url::Url;
 
 use crate::http::{Body, Http, Method, Pass, Request, Response};
 use crate::session::Kept;
+use crate::song_file::SongFile;
+use crate::storage::{Put, Storage};
 use crate::token::Issued;
 use crate::{Error, Home, Secrets, Session, SignIn, Token};
 
@@ -30,6 +34,10 @@ pub struct Picture {
     pub bytes: Vec<u8>,
 }
 
+/// A file in storage that the library doesn't have yet, by the name the server signed.
+#[derive(Clone, Debug)]
+pub(crate) struct Stored(String);
+
 /// R2, whoever's account and whichever bucket: each server has its own.
 const STORAGE: &str = ".r2.cloudflarestorage.com";
 /// What a synthwaves server calls itself, whatever its address.
@@ -51,6 +59,24 @@ enum Address {
 struct Credentials {
     email: String,
     subsonic_password: String,
+}
+
+/// Where a file may go, once and within five minutes.
+#[derive(Deserialize)]
+struct Link {
+    signed_id: String,
+    direct_upload: DirectUpload,
+}
+
+#[derive(Deserialize)]
+struct DirectUpload {
+    url: Url,
+    headers: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct Filed {
+    created: bool,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +210,56 @@ impl Synthwaves {
         Ok(serde_json::from_slice(&answer.body).unwrap_or_default())
     }
 
+    pub(crate) async fn store(
+        &self,
+        storage: &dyn Storage,
+        song: &SongFile,
+        sent: &(dyn Fn(u64) + Send + Sync),
+    ) -> Result<Stored, Error> {
+        let wanted = serde_json::json!({
+            "filename": song.name,
+            "byte_size": song.size,
+            "checksum": song.checksum,
+            "content_type": song.content_type,
+        });
+        let sign_in = self.sign_in_kept()?;
+        let Link {
+            signed_id,
+            direct_upload: DirectUpload { url, headers },
+        } = self.import(&sign_in, "direct_uploads", wanted).await?;
+        if !keeps_files(&sign_in.home, &url) {
+            return Err(Error::Unreadable);
+        }
+        let put = Put {
+            url,
+            headers: headers.into_iter().collect(),
+            path: song.path.clone(),
+            size: song.size,
+        };
+        storage.put(put, sent).await?;
+        Ok(Stored(signed_id))
+    }
+
+    /// Says whether it is new. A song the library has, with its audio, stays as it is there.
+    pub(crate) async fn file(&self, song: &SongFile, Stored(signed_id): &Stored) -> Result<bool, Error> {
+        let mut details = song.details.clone();
+        details.insert("signed_blob_id".into(), signed_id.as_str().into());
+        let Filed { created } = self.import(&self.sign_in_kept()?, "tracks", details.into()).await?;
+        Ok(created)
+    }
+
+    /// The import's own addresses, which the page can't ask for.
+    async fn import<T: DeserializeOwned>(
+        &self,
+        sign_in: &SignIn,
+        what: &str,
+        body: serde_json::Value,
+    ) -> Result<T, Error> {
+        let to = Address::Editing(sign_in.home.at(&format!("/api/import/{what}"))?);
+        let answer = self.ask_at(sign_in, to, Method::Post, Body::Json(body)).await?;
+        serde_json::from_slice(&answer.body).map_err(|_| Error::Unreadable)
+    }
+
     /// Where a song or video plays from: a link to its file in storage, which
     /// works for a while without the session.
     pub async fn stream(&self, media: Media) -> Result<Url, Error> {
@@ -196,7 +272,7 @@ impl Synthwaves {
         answer
             .header("location")
             .and_then(|place| Url::parse(place).ok())
-            .filter(|place| is_storage(place) || sign_in.home.has(place))
+            .filter(|place| keeps_files(&sign_in.home, place))
             .ok_or(Error::Unreadable)
     }
 
@@ -229,7 +305,11 @@ impl Synthwaves {
     }
 
     async fn ask_as(&self, sign_in: &SignIn, method: Method, path: &str, body: Body) -> Result<Response, Error> {
-        let answer = match address(&sign_in.home, path)? {
+        self.ask_at(sign_in, address(&sign_in.home, path)?, method, body).await
+    }
+
+    async fn ask_at(&self, sign_in: &SignIn, to: Address, method: Method, body: Body) -> Result<Response, Error> {
+        let answer = match to {
             Address::Library(url) => self.ask_library(method, url, sign_in, body).await?,
             Address::Editing(url) => self.ask_to_edit(method, url, sign_in, body).await?,
         };
@@ -336,6 +416,11 @@ fn address(home: &Home, path: &str) -> Result<Address, Error> {
         ["api", "v1", what, ..] if ours && EDITABLE.contains(&what) => Ok(Address::Editing(url)),
         _ => Err(Error::NotTheLibrary),
     }
+}
+
+/// A server hands out links to its files on its own address, or in R2.
+fn keeps_files(home: &Home, place: &Url) -> bool {
+    home.has(place) || is_storage(place)
 }
 
 fn is_storage(place: &Url) -> bool {

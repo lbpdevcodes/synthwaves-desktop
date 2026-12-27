@@ -8,12 +8,17 @@ mod commands;
 mod covers;
 mod menu;
 mod secrets;
+mod uploads;
 
 use std::sync::Arc;
 
 use synthwaves_core::Synthwaves;
 use synthwaves_core::http::Network;
 use tauri::Manager;
+
+/// The one the whole app shares. Tauri finds it by its exact type, and a wrong one only shows
+/// when the app runs, so every file asks for it by this name.
+pub type Site = Arc<Synthwaves>;
 
 fn main() {
     tauri::Builder::default()
@@ -24,11 +29,15 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
+        .on_window_event(uploads::on_window_event)
         .setup(|app| {
             let network = Arc::new(Network::new()?);
-            app.manage(Synthwaves::new(network, Arc::new(secrets::SystemSecrets::default())));
+            let site: Site = Arc::new(Synthwaves::new(network, Arc::new(secrets::SystemSecrets::default())));
+            app.manage(uploads::new(app.handle(), site.clone())?);
+            app.manage(site);
             app.manage(covers::Shown::default());
             menu::install(app)?;
             Ok(())
@@ -42,6 +51,11 @@ fn main() {
             commands::signed_in,
             commands::stream,
             commands::subtitles,
+            uploads::choose_uploads,
+            uploads::clear_uploads,
+            uploads::stop_uploads,
+            uploads::upload_again,
+            uploads::uploads,
         ])
         .run(tauri::generate_context!())
         .expect("the app starts");

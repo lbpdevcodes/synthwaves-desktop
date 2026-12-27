@@ -5,9 +5,11 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use synthwaves_core::{Home, Picture, Synthwaves};
+use synthwaves_core::{Home, Picture};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::{AppHandle, Manager, UriSchemeContext, UriSchemeResponder, Wry};
+
+use crate::Site;
 
 pub const SCHEME: &str = "cover";
 
@@ -74,11 +76,12 @@ pub fn serve(context: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, resp
 
 async fn find(app: &AppHandle, id: i64) -> Option<Picture> {
     let shown = app.state::<Shown>();
-    let home = app.state::<Synthwaves>().signed_in().ok()??;
+    let site = app.state::<Site>();
+    let home = site.signed_in().ok()??;
     if let Some(cover) = shown.find(&home, id) {
         return Some(cover);
     }
-    let cover = app.state::<Synthwaves>().cover(id).await.ok()?;
+    let cover = site.cover(id).await.ok()?;
     shown.keep(&home, id, cover.clone());
     Some(cover)
 }
