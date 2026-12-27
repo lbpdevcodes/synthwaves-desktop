@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{ErrorKind, Read, Seek};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
@@ -113,7 +113,20 @@ fn gone(error: std::io::Error) -> Error {
     }
 }
 
-fn measured(file: &mut File) -> std::io::Result<(u64, String)> {
+/// The MD5 of a stretch of the file, in base64. Reads it all, so not from an async task.
+pub(crate) fn checksum_of(path: &Path, from: u64, size: u64) -> Result<String, Error> {
+    let mut file = File::open(path).map_err(gone)?;
+    file.seek(SeekFrom::Start(from)).map_err(gone)?;
+    let (read, checksum) = measured(&mut file.take(size)).map_err(gone)?;
+    // A file that got shorter since is no longer the one chosen.
+    if read == size {
+        Ok(checksum)
+    } else {
+        Err(Error::FileGone)
+    }
+}
+
+fn measured(file: &mut impl Read) -> std::io::Result<(u64, String)> {
     let (mut size, mut md5, mut some) = (0, Md5::new(), vec![0; 1 << 16]);
     loop {
         let read = file.read(&mut some)?;

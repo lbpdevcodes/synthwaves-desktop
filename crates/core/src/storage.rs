@@ -1,33 +1,37 @@
 //! Where files are kept. A file goes there straight from the disk, by a link the
 //! server signs, and with nothing that says who sends it.
 
+use std::io::SeekFrom;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream;
 use tokio::fs::File;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::watch;
 use tokio::time::timeout;
 use url::Url;
 
 use crate::Error;
 
-/// One file and where it goes.
+/// A file, or a stretch of one, and where it goes.
 #[derive(Clone, Debug)]
 pub struct Put {
     pub url: Url,
     /// Signed with the link, so they go as they are.
     pub headers: Vec<(String, String)>,
     pub path: PathBuf,
+    /// Where in the file it starts.
+    pub from: u64,
     pub size: u64,
 }
 
 #[async_trait]
 pub trait Storage: Send + Sync {
-    /// Says how many bytes have gone, as they go.
-    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Error>;
+    /// Says how many bytes have gone, as they go. Gives back the tag storage
+    /// knows them by, which joins a part to the others.
+    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<Option<String>, Error>;
 }
 
 /// A long file may take an hour. Only this long without a byte moving, or
@@ -51,8 +55,11 @@ impl Bucket {
 
 #[async_trait]
 impl Storage for Bucket {
-    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Error> {
-        let file = File::open(&put.path).await.map_err(|_| Error::FileGone)?;
+    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<Option<String>, Error> {
+        let mut file = File::open(&put.path).await.map_err(|_| Error::FileGone)?;
+        file.seek(SeekFrom::Start(put.from))
+            .await
+            .map_err(|_| Error::FileGone)?;
         let (tell, mut told) = watch::channel(0);
         // The length is part of what was signed, so the file never goes in chunks.
         let mut call = self.0.put(put.url).header("content-length", put.size);
@@ -75,7 +82,8 @@ impl Storage for Bucket {
         match answer.status().as_u16() {
             200..=299 => {
                 sent(put.size);
-                Ok(())
+                let tag = answer.headers().get("etag");
+                Ok(tag.and_then(|tag| tag.to_str().ok()).map(str::to_owned))
             }
             status => Err(Error::Refused { status }),
         }

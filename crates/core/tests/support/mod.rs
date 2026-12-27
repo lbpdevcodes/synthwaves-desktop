@@ -131,6 +131,7 @@ pub fn opened_with_entry(entry: Option<String>) -> World {
 #[derive(Default)]
 pub struct Shelf {
     puts: Mutex<Vec<Put>>,
+    refusals: Mutex<u32>,
     silent: Mutex<bool>,
     reached: Notify,
 }
@@ -138,6 +139,11 @@ pub struct Shelf {
 impl Shelf {
     pub fn puts(&self) -> Vec<Put> {
         self.puts.lock().unwrap().clone()
+    }
+
+    /// Drops the line on the next so many files.
+    pub fn drops(&self, times: u32) {
+        *self.refusals.lock().unwrap() = times;
     }
 
     pub fn never_answers(&self) {
@@ -152,15 +158,23 @@ impl Shelf {
 
 #[async_trait]
 impl Storage for Shelf {
-    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Error> {
+    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<Option<String>, Error> {
+        let tag = format!("\"tag-{}\"", put.from);
         let size = put.size;
         self.puts.lock().unwrap().push(put);
         self.reached.notify_one();
         if *self.silent.lock().unwrap() {
             std::future::pending::<()>().await;
         }
+        {
+            let mut refusals = self.refusals.lock().unwrap();
+            if *refusals > 0 {
+                *refusals -= 1;
+                return Err(Error::Offline);
+            }
+        }
         sent(size / 2);
         sent(size);
-        Ok(())
+        Ok(Some(tag))
     }
 }

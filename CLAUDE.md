@@ -52,6 +52,9 @@ the pretend server first.
     file it at `/api/import/tracks`. `POST /api/v1/tracks` would leave it untagged until somebody
     runs `synthwaves process`. They go one at a time, because the server makes a missing album
     and two at once could make it twice.
+  - A file over 100 MB goes in parts (`store.rs`), since Cloudflare takes no more in one
+    request. The server says how big a part is. One that is dropped goes again, three times
+    in all, and then the server throws the upload away. Stopping leaves its parts in storage.
   - `Http` never follows a redirect: where a song's redirect leads is the answer.
     Every write sends `Origin`, which the server's `csrf()` asks for.
 - **`src-tauri`** is the window, the menu, the password store, covers and commands. A

@@ -42,6 +42,7 @@ fn put(url: Url, path: &Path) -> Put {
         url,
         headers: vec![("Content-MD5".into(), "abc==".into())],
         path: path.to_owned(),
+        from: 0,
         size: std::fs::metadata(path).unwrap().len(),
     }
 }
@@ -68,6 +69,21 @@ async fn a_file_goes_whole_with_its_length_and_nothing_of_ours() {
     let told = told.into_inner().unwrap();
     assert_eq!(told.last(), Some(&(bytes.len() as u64)));
     assert!(told.is_sorted(), "{told:?}");
+}
+
+#[tokio::test]
+async fn a_stretch_of_a_file_goes_alone_and_comes_back_with_its_tag() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/files/tagged.flac");
+    let (url, heard) = storage("HTTP/1.1 200 OK\r\nETag: \"part-2\"\r\nContent-Length: 0\r\n\r\n");
+    let stretch = Put {
+        from: 100,
+        size: 50,
+        ..put(url, &path)
+    };
+    let tag = Bucket::new().unwrap().put(stretch, &|_| ()).await.unwrap();
+    let (_, body) = heard.join().unwrap();
+    assert_eq!(body, std::fs::read(&path).unwrap()[100..150]);
+    assert_eq!(tag.as_deref(), Some("\"part-2\""));
 }
 
 #[tokio::test]
