@@ -135,6 +135,18 @@ impl Synthwaves {
         Ok(serde_json::from_slice(&answer.body).unwrap_or_default())
     }
 
+    /// The server judges the picture by its bytes, so they go without a type.
+    pub async fn set_cover(&self, album: i64, bytes: Vec<u8>) -> Result<serde_json::Value, Error> {
+        let picture = Body::File {
+            field: "cover_image",
+            bytes,
+        };
+        let answer = self
+            .ask(Method::Put, &format!("/api/v1/albums/{album}/cover"), picture)
+            .await?;
+        Ok(serde_json::from_slice(&answer.body).unwrap_or_default())
+    }
+
     /// Where a song or video plays from: a link to its file in storage, which
     /// works for a while without the session.
     pub async fn stream(&self, media: Media) -> Result<Url, Error> {

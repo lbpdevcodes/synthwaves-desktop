@@ -5,6 +5,7 @@ import { useKeptHere } from "../frame/places";
 import { useListPlace } from "../frame/scroller";
 import { isMac } from "../lib/platform";
 import { useAddToPlaylist } from "../editing/playlist-dialogs";
+import { useSongDialogs } from "../editing/song-dialogs";
 import { movedTo, placeAfterStep } from "../lists/moving";
 import { clamped, extendTo, moved, NONE, only, toggled } from "../lists/selection";
 import { nextSort, sorted, type Column, type Sort } from "../lists/sorting";
@@ -64,6 +65,7 @@ export function SongTable({
   const player = usePlayer();
   const menuFor = useSongMenu();
   const addToPlaylist = useAddToPlaylist();
+  const dialogs = useSongDialogs();
   const table = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -125,11 +127,13 @@ export function SongTable({
     rows.scrollToIndex(next.at);
   };
   const drag = useRowDrag({ body, scroller, height, count: songs.length, onDrop: moveTo });
-  const ids = () => [...selection.rows].sort((a, b) => a - b).map((row) => songs[row]!.id);
+  const chosen = [...selection.rows].sort((a, b) => a - b).map((row) => songs[row]!);
   const edit = {
-    add: () => selection.rows.size > 0 && addToPlaylist(ids()),
+    add: () => selection.rows.size > 0 && addToPlaylist(chosen.map(({ id }) => id)),
     // By their places in the list as it was given, whichever way it is sorted.
     takeOut: onTakeOut && (() => onTakeOut(new Set([...selection.rows].map((row) => given.indexOf(songs[row]!))))),
+    editOne: () => chosen.length === 1 && dialogs.edit(chosen[0]!),
+    remove: () => dialogs.remove(chosen),
   };
   const openMenu = (index: number, place: MenuPlace) => {
     if (!selection.rows.has(index)) setSelection(only(index));
@@ -145,6 +149,7 @@ export function SongTable({
     onOpen: play,
     onAdd: edit.add,
     onTakeOut: () => selection.rows.size > 0 && edit.takeOut?.(),
+    onEdit: edit.editOne,
     onStep: (step) => moveTo(placeAfterStep(songs.length, selection.rows, step)),
     onMenu: (index) => {
       const { left = 0, bottom = 0 } = document.getElementById(`${id}-${index}`)?.getBoundingClientRect() ?? {};
@@ -168,7 +173,6 @@ export function SongTable({
   };
 
   const columns = narrow ? "narrow" : numbered ? "numbered" : "full";
-  const chosen = [...selection.rows].sort((a, b) => a - b).map((row) => songs[row]!);
   return (
     <div
       ref={table}

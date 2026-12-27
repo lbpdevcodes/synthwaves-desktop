@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use synthwaves_core::{Change, Error, Media, Synthwaves};
 use tauri::State;
+use tauri::ipc::{InvokeBody, Request};
 
 use crate::covers::Shown;
 
@@ -56,6 +57,27 @@ pub async fn change(app: App<'_>, method: Method, path: String, body: Option<Val
     app.change(change, &path).await
 }
 
+/// The picture's bytes are the whole message, so the album is named beside them.
+#[tauri::command]
+pub async fn set_cover(app: App<'_>, request: Request<'_>) -> Result<Value, Error> {
+    let album = request
+        .headers()
+        .get("album")
+        .and_then(|id| id.to_str().ok()?.parse().ok());
+    let (Some(album), Some(picture)) = (album, picture(request.body())) else {
+        return Err(Error::Unreadable);
+    };
+    app.set_cover(album, picture).await
+}
+
+/// Where a web view blocks Tauri's own protocol, bytes come as a list of numbers.
+fn picture(body: &InvokeBody) -> Option<Vec<u8>> {
+    match body {
+        InvokeBody::Raw(bytes) => Some(bytes.clone()),
+        InvokeBody::Json(numbers) => Vec::deserialize(numbers).ok(),
+    }
+}
+
 #[tauri::command]
 pub async fn stream(app: App<'_>, kind: Kind, id: i64) -> Result<String, Error> {
     let media = match kind {
@@ -68,4 +90,19 @@ pub async fn stream(app: App<'_>, kind: Kind, id: i64) -> Result<String, Error> 
 #[tauri::command]
 pub async fn subtitles(app: App<'_>, video: i64, id: i64) -> Result<String, Error> {
     app.subtitles(video, id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_arrives_whole_whichever_way_the_window_sends_it() {
+        assert_eq!(picture(&InvokeBody::Raw(vec![0, 255])), Some(vec![0, 255]));
+        assert_eq!(
+            picture(&InvokeBody::Json(serde_json::json!([0, 255]))),
+            Some(vec![0, 255])
+        );
+        assert_eq!(picture(&InvokeBody::Json(serde_json::json!({"a": 1}))), None);
+    }
 }

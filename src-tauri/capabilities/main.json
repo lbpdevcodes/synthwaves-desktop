@@ -12,6 +12,7 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-change",
     "allow-read",
+    "allow-set-cover",
     "allow-sign-in",
     "allow-sign-out",
     "allow-signed-in",

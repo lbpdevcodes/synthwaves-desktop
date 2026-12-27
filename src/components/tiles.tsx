@@ -6,6 +6,8 @@ import {
   type ListedPlaylist,
   type VideoEntry,
 } from "../library";
+import { useAlbumMenu } from "../editing/album-dialogs";
+import { useArtistMenu } from "../editing/artist-dialogs";
 import { usePlaylistMenu } from "../editing/playlist-dialogs";
 import { counted, length } from "../words";
 import { episodeLabel } from "../videos";
@@ -40,6 +42,7 @@ export function PlaylistTiles({ items, rows, main }: Shown<ListedPlaylist>) {
 
 export function ArtistTiles({ items, rows, main }: Shown<ListedArtist>) {
   const play = usePlayFromTile();
+  const menu = useArtistMenu();
   return (
     <TileGrid
       rows={rows}
@@ -51,6 +54,7 @@ export function ArtistTiles({ items, rows, main }: Shown<ListedArtist>) {
         title: artist.name,
         detail: counted(artist.songs_count, artist.category === "podcast" ? "episode" : "song"),
         onPlay: () => play.artist(artist.id),
+        menu: () => menu(artist),
       }))}
     />
   );
@@ -58,6 +62,7 @@ export function ArtistTiles({ items, rows, main }: Shown<ListedArtist>) {
 
 export function AlbumTiles({ items, rows, main }: Shown<ListedAlbum>) {
   const play = usePlayFromTile();
+  const menu = useAlbumMenu();
   return (
     <TileGrid
       rows={rows}
@@ -69,6 +74,7 @@ export function AlbumTiles({ items, rows, main }: Shown<ListedAlbum>) {
         title: album.title,
         detail: album.artist,
         onPlay: () => play.album(album.id),
+        menu: () => menu(album),
       }))}
     />
   );

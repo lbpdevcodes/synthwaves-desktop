@@ -97,6 +97,28 @@ async fn a_token_goes_as_a_bearer_and_never_with_the_session() {
 }
 
 #[tokio::test]
+async fn a_file_goes_as_a_part_of_a_form_with_a_name() {
+    let (url, heard) = server("HTTP/1.1 204 No Content\r\n\r\n");
+    let file = Body::File {
+        field: "cover_image",
+        bytes: b"picture".to_vec(),
+    };
+    Network::new()
+        .unwrap()
+        .send(request(Method::Post, url, file))
+        .await
+        .unwrap();
+    let heard = heard.join().unwrap();
+    for said in [
+        "content-type: multipart/form-data; boundary=",
+        "name=\"cover_image\"; filename=\"cover\"",
+        "\r\n\r\npicture\r\n--",
+    ] {
+        assert!(heard.contains(said), "{said} is not in {heard}");
+    }
+}
+
+#[tokio::test]
 async fn nobody_answering_is_being_offline() {
     let url = Url::parse("http://127.0.0.1:1/").unwrap();
     let answer = Network::new()

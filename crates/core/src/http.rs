@@ -38,6 +38,11 @@ pub enum Body {
     Empty,
     Form(Vec<(&'static str, String)>),
     Json(serde_json::Value),
+    /// A file, as the one field of a form.
+    File {
+        field: &'static str,
+        bytes: Vec<u8>,
+    },
 }
 
 /// A form holds a password, so a body is never printed.
@@ -116,6 +121,11 @@ impl Network {
         match request.body {
             Body::Empty => call,
             Body::Json(json) => call.header("content-type", "application/json").body(json.to_string()),
+            Body::File { field, bytes } => {
+                // The server takes a part for a file only when it has a name.
+                let part = reqwest::multipart::Part::bytes(bytes).file_name("cover");
+                call.multipart(reqwest::multipart::Form::new().part(field, part))
+            }
             Body::Form(fields) => call.header("content-type", "application/x-www-form-urlencoded").body(
                 form_urlencoded::Serializer::new(String::new())
                     .extend_pairs(fields)

@@ -74,16 +74,15 @@ function newVisit(server: Server, onSignedOut: Leave) {
     );
   });
   // A lost sign-in is heard from a change as it is from a question.
+  const heard = <T,>(change: Promise<T>) =>
+    change.catch((error: unknown) => {
+      if (isSignedOut(error)) leave(wordsFor(error));
+      throw error;
+    });
   const watched: Server = {
     ...server,
-    change: async (...asked) => {
-      try {
-        return await server.change(...asked);
-      } catch (error) {
-        if (isSignedOut(error)) leave(wordsFor(error));
-        throw error;
-      }
-    },
+    change: (...asked) => heard(server.change(...asked)),
+    setCover: (...asked) => heard(server.setCover(...asked)),
   };
   return {
     server: watched,

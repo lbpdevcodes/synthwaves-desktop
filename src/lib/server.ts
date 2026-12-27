@@ -7,6 +7,7 @@ export interface Server {
   read<T>(path: string): Promise<T>;
   // Gives back what the server says of the change, or null.
   change(method: "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<unknown>;
+  setCover(album: number, picture: Blob): Promise<unknown>;
   // A link to the file, which works for a while.
   stream(kind: "song" | "video", id: number): Promise<string>;
   subtitles(video: number, id: number): Promise<string>;

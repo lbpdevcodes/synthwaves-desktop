@@ -54,7 +54,16 @@ export class Deck {
     if (play) this.resume();
   }
 
+  // Its song is gone, and there is no other.
+  unload(): void {
+    this.pause();
+    this.#song = null;
+    this.#link = "none";
+    this.#asked++;
+  }
+
   resume(): void {
+    if (!this.#song) return;
     this.#wanted = true;
     if (this.#link === "here") this.#play();
     else if (this.#link === "none") void this.#open();

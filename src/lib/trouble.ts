@@ -12,11 +12,15 @@ const WORDS: Record<string, string> = {
 const kindOf = (error: unknown): string =>
   typeof error === "object" && error !== null && "kind" in error ? String(error.kind) : "";
 
+export const isNotFound = (error: unknown): boolean => kindOf(error) === "not_found";
 export const isSignedOut = (error: unknown): boolean => kindOf(error) === "signed_out";
 
-// The server's own words for an edit it turned down.
-const turnedDown = (error: unknown): string | null =>
-  kindOf(error) === "invalid" ? `${(error as { why: string }).why.replace(/\.$/, "")}.` : null;
+// An edit it turned down, in the server's own words if it gave any.
+const turnedDown = (error: unknown): string | null => {
+  if (kindOf(error) === "invalid") return `${(error as { why: string }).why.replace(/\.$/, "")}.`;
+  const refused = kindOf(error) === "refused" && (error as { status: number }).status === 422;
+  return refused ? "synthwaves.fm turned this down. Check what you typed, the names above all." : null;
+};
 
 // What went wrong, in words that say what to do about it.
 export const wordsFor = (error: unknown): string =>

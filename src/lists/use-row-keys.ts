@@ -16,6 +16,7 @@ export function useRowKeys({
   onMenu,
   onAdd,
   onTakeOut,
+  onEdit,
   onStep,
 }: {
   names(): string[];
@@ -26,6 +27,7 @@ export function useRowKeys({
   // The chosen rows into a playlist, out of this one, or one place up or down in it.
   onAdd(): void;
   onTakeOut(): void;
+  onEdit(): void;
   onStep(step: 1 | -1): void;
 }) {
   const typed = useRef({ letters: "", at: 0 });
@@ -66,6 +68,7 @@ export function useRowKeys({
     let move: (() => void) | undefined;
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key] as 1 | -1 | undefined;
     if (held && event.key.toLowerCase() === "a") move = event.shiftKey ? onAdd : () => onSelect(all(selection, count));
+    else if (held && event.key.toLowerCase() === "i" && !event.shiftKey && !event.altKey) move = onEdit;
     else if (event.altKey && step && !event.metaKey && !event.ctrlKey) move = () => onStep(step);
     else if (event.metaKey || event.ctrlKey || event.altKey) return;
     else move = moves[event.key] ?? (isLetter(event) ? () => find(event.key) : undefined);

@@ -8,6 +8,7 @@ import {
   loadQueue,
   playFrom,
   QUEUE_KEY,
+  revised,
   saveQueue,
   shuffle,
   toggleShuffle,
@@ -221,4 +222,28 @@ describe("playedEnough", () => {
   it("never counts a track whose length isn't known yet", () => {
     expect(playedEnough(30, Number.NaN)).toBe(false);
   });
+});
+
+describe("a queue whose songs were edited", () => {
+  const without =
+    (...gone: number[]) =>
+    (one: { id: number }) =>
+      (gone.includes(one.id) ? null : one) as never;
+  const queue = (index: number) => playFrom([track(1), track(2), track(3)], index)!;
+
+  it("has their new names, in the list's own order too", () => {
+    const mixed = toggleShuffle(queue(0), () => 0);
+    const next = revised(mixed, (one) => ({ ...one, title: `New ${one.id}` }))!;
+    expect(next.tracks.map(({ title }) => title)).toContain("New 2");
+    expect(next.unshuffled!.map(({ title }) => title)).toEqual(["New 1", "New 2", "New 3"]);
+  });
+  it("stays at its song when others go, before it or after", () => {
+    const next = revised(queue(1), without(1, 3))!;
+    expect([ids(next), next.index]).toEqual([[2], 0]);
+  });
+  it("is at the song after one that went, or at the last", () => {
+    expect(revised(queue(1), without(2))).toMatchObject({ index: 1, tracks: [{ id: 1 }, { id: 3 }] });
+    expect(revised(queue(2), without(3))).toMatchObject({ index: 1 });
+  });
+  it("is no queue when nothing is left", () => expect(revised(queue(0), without(1, 2, 3))).toBeNull());
 });
