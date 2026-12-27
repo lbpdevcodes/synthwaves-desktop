@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::Serialize;
 use tokio::sync::Notify;
 
-use crate::client::Stored;
 use crate::song_file::{SongFile, name_of};
 use crate::storage::Storage;
+use crate::store::Stored;
 use crate::{Error, Synthwaves};
 
 /// How far one file is.
@@ -42,6 +42,9 @@ struct Line {
     stopped: bool,
 }
 
+/// Cloudflare takes at most 100 MB in one request on its Free and Pro plans.
+const MOST_AT_ONCE: u64 = 100_000_000;
+
 type Hear = dyn Fn(bool, &[Upload]) + Send + Sync;
 
 /// The files on their way up. They go one at a time: the server makes a song's
@@ -49,6 +52,7 @@ type Hear = dyn Fn(bool, &[Upload]) + Send + Sync;
 pub struct Uploads {
     site: Arc<Synthwaves>,
     storage: Arc<dyn Storage>,
+    most_at_once: u64,
     line: Mutex<Line>,
     stop: Notify,
     hear: Box<Hear>,
@@ -64,9 +68,19 @@ impl Uploads {
         Self {
             site,
             storage,
+            most_at_once: MOST_AT_ONCE,
             line: Mutex::default(),
             stop: Notify::new(),
             hear: Box::new(hear),
+        }
+    }
+
+    /// Sends anything larger in parts.
+    #[must_use]
+    pub fn at_once_up_to(self, bytes: u64) -> Self {
+        Self {
+            most_at_once: bytes,
+            ..self
         }
     }
 
@@ -174,7 +188,7 @@ impl Uploads {
                 let size = song.size.max(1);
                 let percent = |sent: u64| u8::try_from(sent * 100 / size).unwrap_or(100).min(100);
                 let sent = |sent| self.tell(id, Progress::Sending { percent: percent(sent) });
-                let stored = self.site.store(&*self.storage, &song, &sent).await?;
+                let stored = self.site.store(&*self.storage, &song, self.most_at_once, &sent).await?;
                 self.keep(id, Some(stored.clone()));
                 stored
             }

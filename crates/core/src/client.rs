@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -9,7 +8,8 @@ use url::Url;
 use crate::http::{Body, Http, Method, Pass, Request, Response};
 use crate::session::Kept;
 use crate::song_file::SongFile;
-use crate::storage::{Put, Storage};
+use crate::storage::Storage;
+use crate::store::{Sending, Sent, Stored};
 use crate::token::Issued;
 use crate::{Error, Home, Secrets, Session, SignIn, Token};
 
@@ -34,10 +34,6 @@ pub struct Picture {
     pub bytes: Vec<u8>,
 }
 
-/// A file in storage that the library doesn't have yet, by the name the server signed.
-#[derive(Clone, Debug)]
-pub(crate) struct Stored(String);
-
 /// R2, whoever's account and whichever bucket: each server has its own.
 const STORAGE: &str = ".r2.cloudflarestorage.com";
 /// What a synthwaves server calls itself, whatever its address.
@@ -59,19 +55,6 @@ enum Address {
 struct Credentials {
     email: String,
     subsonic_password: String,
-}
-
-/// Where a file may go, once and within five minutes.
-#[derive(Deserialize)]
-struct Link {
-    signed_id: String,
-    direct_upload: DirectUpload,
-}
-
-#[derive(Deserialize)]
-struct DirectUpload {
-    url: Url,
-    headers: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -210,34 +193,33 @@ impl Synthwaves {
         Ok(serde_json::from_slice(&answer.body).unwrap_or_default())
     }
 
+    /// Puts the song's file in storage: in one request, or in parts when it is
+    /// larger than that may be.
     pub(crate) async fn store(
         &self,
         storage: &dyn Storage,
         song: &SongFile,
-        sent: &(dyn Fn(u64) + Send + Sync),
+        most_at_once: u64,
+        sent: &Sent<'_>,
     ) -> Result<Stored, Error> {
-        let wanted = serde_json::json!({
-            "filename": song.name,
-            "byte_size": song.size,
-            "checksum": song.checksum,
-            "content_type": song.content_type,
-        });
-        let sign_in = self.sign_in_kept()?;
-        let Link {
-            signed_id,
-            direct_upload: DirectUpload { url, headers },
-        } = self.import(&sign_in, "direct_uploads", wanted).await?;
-        if !keeps_files(&sign_in.home, &url) {
-            return Err(Error::Unreadable);
-        }
-        let put = Put {
-            url,
-            headers: headers.into_iter().collect(),
-            path: song.path.clone(),
-            size: song.size,
+        let sending = Sending {
+            site: self,
+            sign_in: self.sign_in_kept()?,
+            storage,
+            song,
+            sent,
         };
-        storage.put(put, sent).await?;
-        Ok(Stored(signed_id))
+        if song.size > most_at_once {
+            sending.in_parts().await
+        } else {
+            sending.whole().await
+        }
+    }
+
+    pub(crate) async fn throw_away(&self, sign_in: &SignIn, upload: Url) -> Result<(), Error> {
+        self.ask_at(sign_in, Address::Editing(upload), Method::Delete, Body::Empty)
+            .await
+            .map(drop)
     }
 
     /// Says whether it is new. A song the library has, with its audio, stays as it is there.
@@ -249,7 +231,7 @@ impl Synthwaves {
     }
 
     /// The import's own addresses, which the page can't ask for.
-    async fn import<T: DeserializeOwned>(
+    pub(crate) async fn import<T: DeserializeOwned>(
         &self,
         sign_in: &SignIn,
         what: &str,
@@ -419,7 +401,7 @@ fn address(home: &Home, path: &str) -> Result<Address, Error> {
 }
 
 /// A server hands out links to its files on its own address, or in R2.
-fn keeps_files(home: &Home, place: &Url) -> bool {
+pub(crate) fn keeps_files(home: &Home, place: &Url) -> bool {
     home.has(place) || is_storage(place)
 }
 

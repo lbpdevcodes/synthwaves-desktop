@@ -10,6 +10,7 @@ pub mod http;
 mod session;
 mod song_file;
 pub mod storage;
+mod store;
 mod token;
 mod uploads;
 

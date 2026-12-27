@@ -5,6 +5,9 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use md5::{Digest, Md5};
 use serde_json::Value;
 use support::{Shelf, World, opened_with};
 use synthwaves_core::http::Method;
@@ -27,20 +30,24 @@ fn file(name: &str) -> PathBuf {
 }
 
 fn going() -> Going {
+    going_with(u64::MAX)
+}
+
+/// Files larger than this go in parts.
+fn going_with(at_once: u64) -> Going {
     let world = opened_with(Some("42.sig"));
     let shelf = Arc::new(Shelf::default());
     let heard = Arc::new(Mutex::new(Vec::new()));
     let hears = heard.clone();
     let going = Arc::new(Mutex::new(true));
     let moving = going.clone();
-    let uploads = Arc::new(Uploads::new(
-        world.app.clone(),
-        shelf.clone(),
-        move |going, changed: &[Upload]| {
+    let uploads = Arc::new(
+        Uploads::new(world.app.clone(), shelf.clone(), move |going, changed: &[Upload]| {
             *moving.lock().unwrap() = going;
             hears.lock().unwrap().extend_from_slice(changed);
-        },
-    ));
+        })
+        .at_once_up_to(at_once),
+    );
     Going {
         world,
         shelf,
@@ -59,6 +66,21 @@ impl Going {
     }
     fn links(&self) {
         self.world.server.answers(201, &[], LINK);
+    }
+    /// Starts an upload in parts of this size.
+    fn starts(&self, part_size: u64) {
+        let started = format!(r#"{{"signed_id":"signed-1","upload_id":"up/1","part_size":{part_size}}}"#);
+        self.world.server.answers(201, &[], &started);
+    }
+    fn links_part(&self) {
+        self.world.server.answers(
+            201,
+            &[],
+            r#"{"url":"https://synthwaves.test/files/part","headers":{"Content-MD5":"abc=="}}"#,
+        );
+    }
+    fn joins(&self) {
+        self.world.server.answers(200, &[], r#"{"signed_id":"signed-1"}"#);
     }
     fn files(&self) {
         self.world.server.answers(201, &[], FILED);
@@ -316,4 +338,154 @@ async fn a_song_goes_to_the_server_itself_when_that_is_where_it_keeps_files() {
         going.shelf.puts()[0].url.as_str(),
         "https://synthwaves.test/files/signed-link"
     );
+}
+
+fn size_of(name: &str) -> u64 {
+    std::fs::metadata(file(name)).unwrap().len()
+}
+
+/// Room for a file in two parts, the second a byte long.
+fn all_but_one(name: &str) -> u64 {
+    size_of(name) - 1
+}
+
+#[tokio::test]
+async fn a_large_file_goes_in_parts_that_are_joined_before_it_is_filed() {
+    let first = all_but_one("tagged.mp3");
+    let going = going_with(first);
+    going.mints();
+    going.starts(first);
+    going.links_part();
+    going.links_part();
+    going.joins();
+    going.files();
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+
+    assert_eq!(going.now(), [Progress::Done { already_there: false }]);
+    let puts: Vec<_> = going.shelf.puts().iter().map(|put| (put.from, put.size)).collect();
+    assert_eq!(puts, [(0, first), (first, 1)]);
+    let asked = going.world.server.asked();
+    let paths: Vec<_> = asked[2..]
+        .iter()
+        .map(|one| one.url.trim_start_matches("https://synthwaves.test/api/import/"))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "multipart_upload",
+            "multipart_upload/parts",
+            "multipart_upload/parts",
+            "multipart_upload/completion",
+            "tracks"
+        ]
+    );
+    let last: Value = serde_json::from_str(&asked[4].body).unwrap();
+    let bytes = std::fs::read(file("tagged.mp3")).unwrap();
+    assert_eq!(
+        last,
+        serde_json::json!({
+            "signed_id": "signed-1", "upload_id": "up/1", "part_number": 2, "byte_size": 1,
+            "checksum": STANDARD.encode(Md5::digest(&bytes[bytes.len() - 1..])),
+        })
+    );
+    let joined: Value = serde_json::from_str(&asked[5].body).unwrap();
+    assert_eq!(
+        joined["parts"],
+        serde_json::json!([
+            {"part_number": 1, "etag": "\"tag-0\""},
+            {"part_number": 2, "etag": format!("\"tag-{first}\"")},
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_large_file_has_one_percentage() {
+    let half = size_of("tagged.mp3").div_ceil(2);
+    let going = going_with(half);
+    going.mints();
+    going.starts(half);
+    going.links_part();
+    going.links_part();
+    going.joins();
+    going.files();
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+    let told: Vec<_> = going
+        .heard
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|one| match one.progress {
+            Progress::Sending { percent } => Some(percent),
+            _ => None,
+        })
+        .collect();
+    assert!(told.is_sorted() && told.len() == 5, "{told:?}");
+    assert_eq!(told.last(), Some(&100));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_part_goes_again_and_the_others_do_not() {
+    let first = all_but_one("tagged.mp3");
+    let going = going_with(first);
+    going.mints();
+    going.starts(first);
+    going.shelf.drops(2);
+    for _ in 0..4 {
+        going.links_part();
+    }
+    going.joins();
+    going.files();
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+    assert_eq!(going.now(), [Progress::Done { already_there: false }]);
+    let from: Vec<_> = going.shelf.puts().iter().map(|put| put.from).collect();
+    assert_eq!(from, [0, 0, 0, first]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_that_never_arrives_throws_the_upload_away() {
+    let first = all_but_one("tagged.mp3");
+    let going = going_with(first);
+    going.mints();
+    going.starts(first);
+    going.shelf.drops(3);
+    for _ in 0..3 {
+        going.links_part();
+    }
+    going.world.server.answers(204, &[], "");
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+    assert_eq!(going.now(), [Progress::Failed { error: Error::Offline }]);
+    let last = going.world.server.asked().pop().unwrap();
+    assert_eq!(
+        (last.method, last.url.as_str()),
+        (
+            Method::Delete,
+            "https://synthwaves.test/api/import/multipart_upload?signed_id=signed-1&upload_id=up%2F1"
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_part_goes_nowhere_but_our_own_storage() {
+    let first = all_but_one("tagged.mp3");
+    let going = going_with(first);
+    going.mints();
+    going.starts(first);
+    going
+        .world
+        .server
+        .answers(201, &[], r#"{"url":"https://elsewhere.test/part","headers":{}}"#);
+    going.world.server.answers(204, &[], "");
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+    assert_eq!(
+        going.now(),
+        [Progress::Failed {
+            error: Error::Unreadable
+        }]
+    );
+    assert!(going.shelf.puts().is_empty());
 }
