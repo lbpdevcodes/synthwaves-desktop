@@ -10,14 +10,17 @@ import {
   addNext,
   advance,
   back,
+  forgetQueue,
   jumpTo,
   loadQueue,
+  revised,
   saveQueue,
   toggleShuffle,
   startOf,
   type ListedTrack,
   type Queue,
   type QueueTrack,
+  type Revision,
 } from "./queue";
 import { loadRepeat, nextRepeat, saveRepeat, type Repeat } from "./repeat";
 
@@ -31,6 +34,8 @@ export interface PlayerActions {
   jump(index: number): void;
   addNext(songs: ListedTrack[]): void;
   addLast(songs: ListedTrack[]): void;
+  // After songs were edited or deleted.
+  revise(revise: Revision): void;
   seek(seconds: number): void;
   toggleShuffle(): void;
   cycleRepeat(): void;
@@ -122,6 +127,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // With nothing playing, there is nothing to come after: they play.
     addNext: (songs) => (queue ? setQueue(addNext(queue, songs)) : load(startOf(songs), true)),
     addLast: (songs) => (queue ? setQueue(addLast(queue, songs)) : load(startOf(songs), true)),
+    revise: (revise) => {
+      if (!queue || !track) return;
+      const next = revised(queue, revise);
+      if (!next) {
+        setQueue(null);
+        forgetQueue(localStorage);
+        if (session) session.metadata = null;
+        return work((deck) => deck.unload());
+      }
+      const same = revise(track);
+      // After the last one there is nothing to go on with.
+      const goesOn = queue.tracks.slice(queue.index + 1).some((one) => revise(one));
+      if (!same) return load(next, goesOn && deck.current!.wanted);
+      setQueue(next);
+      if (session) describeTrack(session, same, (init) => new MediaMetadata(init));
+    },
     seek: (seconds) => {
       deck.current!.seek(seconds);
       playbackTime.set({ ...playbackTime.read(), current: seconds });
@@ -156,6 +177,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       jump: (index) => latest.current.jump(index),
       addNext: (songs) => latest.current.addNext(songs),
       addLast: (songs) => latest.current.addLast(songs),
+      revise: (revise) => latest.current.revise(revise),
       seek: (seconds) => latest.current.seek(seconds),
       toggleShuffle: () => latest.current.toggleShuffle(),
       cycleRepeat: () => latest.current.cycleRepeat(),

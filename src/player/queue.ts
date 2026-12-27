@@ -30,20 +30,20 @@ export const QUEUE_KEY = "synthwaves.queue";
 // A track restarts, rather than going back, once it has played this long.
 const RESTART_AFTER = 3;
 
-const playable = (tracks: ListedTrack[]): QueueTrack[] =>
-  tracks
-    .filter((track) => track.has_audio)
-    .map(({ id, title, artist, artist_id, album, album_id, cover_id, duration, gain_db }) => ({
-      id,
-      title,
-      artist,
-      artist_id,
-      album,
-      album_id,
-      cover_id,
-      duration,
-      gain_db,
-    }));
+// What the queue keeps of a song.
+export const asQueued = ({
+  id,
+  title,
+  artist,
+  artist_id,
+  album,
+  album_id,
+  cover_id,
+  duration,
+  gain_db,
+}: QueueTrack): QueueTrack => ({ id, title, artist, artist_id, album, album_id, cover_id, duration, gain_db });
+
+const playable = (tracks: ListedTrack[]): QueueTrack[] => tracks.filter((track) => track.has_audio).map(asQueued);
 
 // A copy in a random order (Fisher-Yates).
 function mixed(tracks: QueueTrack[], random: () => number): QueueTrack[] {
@@ -126,6 +126,21 @@ export const advance = (queue: Queue, repeat: Repeat = "off"): Queue | null =>
 export function back(queue: Queue, currentTime: number): { queue: Queue; restart: boolean } {
   if (currentTime >= RESTART_AFTER || queue.index === 0) return { queue, restart: true };
   return { queue: { ...queue, index: queue.index - 1 }, restart: false };
+}
+
+// What an edit makes of a queued song: the same with other names, or null when it is gone.
+export type Revision = (track: QueueTrack) => QueueTrack | null;
+
+// The queue after an edit. When its own song went, it is at the one that came after, or at the last.
+export function revised({ tracks, index, unshuffled }: Queue, revise: Revision): Queue | null {
+  const all = (list: QueueTrack[]) => list.flatMap((track) => revise(track) ?? []);
+  const left = all(tracks);
+  if (!left.length) return null;
+  return {
+    tracks: left,
+    index: Math.min(all(tracks.slice(0, index)).length, left.length - 1),
+    ...(unshuffled && { unshuffled: all(unshuffled) }),
+  };
 }
 
 export interface KeyValueStore {

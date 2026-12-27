@@ -3,6 +3,7 @@
 const COMMANDS: &[&str] = &[
     "change",
     "read",
+    "set_cover",
     "sign_in",
     "sign_out",
     "signed_in",

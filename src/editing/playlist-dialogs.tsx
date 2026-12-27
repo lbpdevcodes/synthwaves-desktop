@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMatch, useNavigate } from "react-router";
-import { Dialog, Field } from "../components/dialog";
+import { Dialog } from "../components/dialog";
+import { Field } from "../components/fields";
 import { Finder, type Goal } from "../components/finder";
 import type { MenuItem } from "../components/menu";
 import { usePins } from "../frame/pins";

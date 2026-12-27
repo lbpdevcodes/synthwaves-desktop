@@ -9,6 +9,8 @@ import { ListHeader, Loaded, Note, Shelf } from "../components/page";
 import { SongTable } from "../components/song-table";
 import { AlbumTiles } from "../components/tiles";
 import { useOverThePage } from "../editing/over-the-page";
+import { useAlbumMenu } from "../editing/album-dialogs";
+import { useArtistMenu } from "../editing/artist-dialogs";
 import { usePlaylistMenu } from "../editing/playlist-dialogs";
 import { usePlaylistRows } from "../editing/playlist-rows";
 import { isOwn, type OwnId } from "../editing/playlists";
@@ -26,6 +28,7 @@ export function AlbumPage() {
   // Coming for another of its songs opens the list again.
   const { key } = useLocation();
   const album = useQuery(useLibrary().album(useParams().id!));
+  const menu = useAlbumMenu();
   return (
     <Loaded query={album} what="this album">
       {({ id, title, artist, artist_id, year, cover_id, songs }) => (
@@ -42,6 +45,7 @@ export function AlbumPage() {
               </>
             }
             songs={songs}
+            beside={<MoreButton items={() => menu({ id, title, artist, artist_id, cover_id })} />}
           />
           {songs.length ? (
             <SongTable key={`${id} ${key}`} label={title} songs={songs} numbered />
@@ -118,15 +122,17 @@ function OwnSongs({ id, name, tracks }: { id: OwnId; name: string; tracks: Liste
 
 export function ArtistPage() {
   const artist = useQuery(useLibrary().artist(useParams().id!));
+  const menu = useArtistMenu();
   return (
     <Loaded query={artist} what="this artist">
-      {({ id, name, songs, albums }) => (
+      {({ id, name, category, songs, albums }) => (
         <>
           <ListHeader
             picture={<Cover id={albums[0]?.cover_id ?? null} className="size-40 rounded-full" />}
             title={name}
             detail={songsAndLength(songs)}
             songs={songs}
+            beside={<MoreButton items={() => menu({ id, name, category })} />}
           />
           {albums.length > 0 && (
             <Shelf title="Albums">

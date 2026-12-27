@@ -2,12 +2,17 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { wordsFor } from "../lib/trouble";
 import { TextButton } from "./buttons";
 
+// A file field is worked by a button, and can't have the focus.
+const FIELDS = "input:not([type=file]), textarea, select";
+
 // A question over the window. The app's keys stay out of it, and it stays until its answer has worked.
 export function Dialog({
   title,
   action,
   danger = false,
   careful = false,
+  wide = false,
+  keeps = false,
   ready = true,
   onDone,
   onLeave,
@@ -19,6 +24,10 @@ export function Dialog({
   danger?: boolean;
   // Return alone means Cancel, for what can't be undone.
   careful?: boolean;
+  // A long form, which scrolls between its title and its buttons.
+  wide?: boolean;
+  // Holds what somebody typed, so a click beside it is no way out.
+  keeps?: boolean;
   ready?: boolean;
   onDone(): Promise<unknown>;
   onLeave(): void;
@@ -29,7 +38,7 @@ export function Dialog({
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<unknown>(null);
   useEffect(() => {
-    const first = form.current!.querySelector<HTMLElement>("input, textarea, select, [data-first]");
+    const first = form.current!.querySelector<HTMLElement>(`${FIELDS}, [data-first]`);
     first?.focus();
     if (first instanceof HTMLInputElement) first.select();
   }, []);
@@ -51,6 +60,7 @@ export function Dialog({
       event.preventDefault();
       if (!busy) onLeave();
     }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !careful) void answer();
     if (event.key === "Tab") stayInside(event, form.current!);
   };
 
@@ -58,14 +68,14 @@ export function Dialog({
     <div
       className="fixed inset-0 z-50 bg-media/50"
       onKeyDown={onKeyDown}
-      onMouseDown={(event) => event.target === event.currentTarget && !busy && onLeave()}
+      onMouseDown={(event) => event.target === event.currentTarget && !busy && !keeps && onLeave()}
     >
       <form
         ref={form}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className="dialog"
+        className={wide ? "dialog dialog-wide" : "dialog"}
         onSubmit={(event) => {
           event.preventDefault();
           void answer();
@@ -74,7 +84,7 @@ export function Dialog({
         <h2 id={id} className="font-display text-xl font-semibold text-balance">
           {title}
         </h2>
-        {children}
+        {wide ? <div className="dialog-body">{children}</div> : children}
         {trouble !== null && (
           <p role="alert" className="text-danger">
             {wordsFor(trouble)}
@@ -96,18 +106,9 @@ export function Dialog({
 // Every step is taken here, and not only the last: on a Mac, Tab passes over buttons and would leave.
 function stayInside(event: KeyboardEvent, within: HTMLElement) {
   event.preventDefault();
-  const all = [...within.querySelectorAll<HTMLElement>("input, textarea, select, button")].filter(
+  const all = [...within.querySelectorAll<HTMLElement>(`${FIELDS}, button`)].filter(
     (one) => !(one as HTMLButtonElement).disabled,
   );
   const at = all.indexOf(document.activeElement as HTMLElement);
   all.at((at + (event.shiftKey ? -1 : 1)) % all.length)?.focus();
-}
-
-export function Field({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <input type="text" value={value} onChange={(event) => onChange(event.target.value)} autoComplete="off" />
-    </label>
-  );
 }

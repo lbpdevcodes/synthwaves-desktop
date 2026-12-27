@@ -144,6 +144,28 @@ async fn a_refusal_says_why_in_the_servers_words() {
 }
 
 #[tokio::test]
+async fn a_cover_goes_to_its_album_and_again_with_a_new_token() {
+    let world = opened_with(Some("42.sig"));
+    mints(&world, "t1");
+    world.server.answers(401, &[], "");
+    mints(&world, "t2");
+    world.server.answers(200, &[], r#"{"id":3}"#);
+    assert_eq!(world.app.set_cover(3, b"picture".to_vec()).await, Ok(json!({"id": 3})));
+    let asked = world.server.asked();
+    for (sent, pass) in [(&asked[2], "token t1"), (&asked[5], "token t2")] {
+        assert_eq!(
+            (sent.method, sent.url.as_str(), sent.pass.as_str(), sent.body.as_str()),
+            (
+                Method::Put,
+                "https://synthwaves.test/api/v1/albums/3/cover",
+                pass,
+                "cover_image: picture"
+            )
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_page_reaches_only_what_it_edits() {
     let world = opened_with(Some("42.sig"));
     let elsewhere = [

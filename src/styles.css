@@ -264,6 +264,21 @@
     box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
   }
 
+  .dialog-wide {
+    width: min(38rem, calc(100% - 2rem));
+    max-height: 88vh;
+    margin-top: 6vh;
+  }
+
+  /* Room for the focus ring, which scrolling would cut off. */
+  .dialog-body {
+    display: grid;
+    gap: 0.75rem;
+    overflow-y: auto;
+    margin: -0.25rem;
+    padding: 0.25rem;
+  }
+
   /* Return presses the one with the focus, so it always shows. */
   .dialog button:focus {
     outline: 2px solid var(--color-interactive);
@@ -274,13 +289,32 @@
     display: grid;
     gap: 0.25rem;
 
-    & > span {
+    & > span,
+    & > label {
       font-size: 0.8125rem;
       color: var(--color-muted);
     }
 
-    & input {
+    & small {
+      font-size: 0.8125rem;
+      color: var(--color-muted);
+    }
+
+    & input,
+    & select {
       height: 2.25rem;
+    }
+
+    & textarea {
+      padding-block: 0.5rem;
+      resize: vertical;
+    }
+
+    & input,
+    & select,
+    & textarea {
+      min-width: 0;
+      width: 100%;
       padding-inline: 0.625rem;
       border: 1px solid var(--color-line-strong);
       border-radius: 0.375rem;
@@ -288,6 +322,14 @@
       user-select: text;
       -webkit-user-select: text;
     }
+  }
+
+  .field-row {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: start;
+    gap: 0.75rem;
   }
 
   /* How an edit went, over the foot of the page. */

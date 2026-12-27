@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use synthwaves_core::{Change, Error, Media, Synthwaves};
 use tauri::State;
+use tauri::ipc::{InvokeBody, Request};
 
 use crate::covers::Shown;
 
@@ -54,6 +55,19 @@ pub async fn change(app: App<'_>, method: Method, path: String, body: Option<Val
         Method::Delete => Change::Delete,
     };
     app.change(change, &path).await
+}
+
+/// The picture's bytes are the whole message, so the album is named beside them.
+#[tauri::command]
+pub async fn set_cover(app: App<'_>, request: Request<'_>) -> Result<Value, Error> {
+    let album = request
+        .headers()
+        .get("album")
+        .and_then(|id| id.to_str().ok()?.parse().ok());
+    let (Some(album), InvokeBody::Raw(picture)) = (album, request.body()) else {
+        return Err(Error::Unreadable);
+    };
+    app.set_cover(album, picture.clone()).await
 }
 
 #[tauri::command]

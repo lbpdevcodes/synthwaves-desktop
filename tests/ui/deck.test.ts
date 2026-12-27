@@ -37,6 +37,16 @@ describe("the deck", () => {
     expect(sound.paused).toBe(false);
   });
 
+  it("falls silent when its song is taken out, and has nothing to go on with", async () => {
+    const { deck, sound, waiting, answer } = setUp();
+    deck.load(song(5), true);
+    await answer(0, "https://storage/5");
+    deck.unload();
+    expect([sound.paused, deck.wanted, deck.live]).toEqual([true, false, false]);
+    deck.resume();
+    expect([deck.wanted, waiting.length]).toEqual([false, 1]);
+  });
+
   it("asks for nothing until a song loaded paused is played", async () => {
     const { deck, sound, waiting, answer } = setUp();
     deck.load(song(5), false);
