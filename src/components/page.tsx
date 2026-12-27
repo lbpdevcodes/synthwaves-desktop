@@ -1,6 +1,8 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { wordsFor } from "../lib/trouble";
+import { useNavigate } from "react-router";
+import { useDownloads } from "../downloads";
+import { isOffline, wordsFor } from "../lib/trouble";
 import { usePlaySongs } from "../library";
 import type { ListedTrack } from "../player/queue";
 import { TextButton } from "./buttons";
@@ -67,6 +69,8 @@ export function Loaded<T>({
   what: string;
   children(data: T): ReactNode;
 }) {
+  const { kept } = useDownloads();
+  const navigate = useNavigate();
   if (query.data !== undefined) return children(query.data);
   if (query.isPending) return <Note>Loading {what}…</Note>;
   return (
@@ -74,7 +78,12 @@ export function Loaded<T>({
       <p>
         Couldn't load {what}. {wordsFor(query.error)}
       </p>
-      <TextButton onClick={() => void query.refetch()}>Try again</TextButton>
+      <div className="flex gap-2">
+        <TextButton onClick={() => void query.refetch()}>Try again</TextButton>
+        {isOffline(query.error) && kept.length > 0 && (
+          <TextButton onClick={() => void navigate("/downloads")}>Go to Downloads</TextButton>
+        )}
+      </div>
     </div>
   );
 }

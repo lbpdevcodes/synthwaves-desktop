@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-revise-downloads"
+description = "Enables the revise_downloads command without any pre-configured scope."
+commands.allow = ["revise_downloads"]
+
+[[permission]]
+identifier = "deny-revise-downloads"
+description = "Denies the revise_downloads command without any pre-configured scope."
+commands.deny = ["revise_downloads"]

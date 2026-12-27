@@ -91,6 +91,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
             &item("artists", "Artists", Some("Cmd+3"))?,
             &item("albums", "Albums", Some("Cmd+4"))?,
             &item("videos", "Videos", Some("Cmd+5"))?,
+            &item("downloads", "Downloads", Some("Cmd+6"))?,
             &line()?,
             &item("search", "Search", Some("Cmd+F"))?,
             &item("jump", "Go To…", Some("Cmd+K"))?,

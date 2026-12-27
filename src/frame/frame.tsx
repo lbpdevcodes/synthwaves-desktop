@@ -10,6 +10,7 @@ import { useOpenFilm } from "../player/film-controls";
 import { FullScreenProvider } from "../player/full-screen";
 import { usePlayer } from "../player/player";
 import { PinsProvider } from "./pins";
+import { useDownloadTrouble } from "./download-trouble";
 import { Jump } from "./jump";
 import { NowPlaying } from "./now-playing";
 import { pageNumber, useScrollPlace } from "./places";
@@ -68,6 +69,7 @@ function Window({ onSignOut }: { onSignOut(): void }) {
   const silent = usePlayer().queue === null;
   useEffect(() => void (silent && showNowPlaying(false)), [silent]);
   useScrollPlace(page);
+  useDownloadTrouble();
 
   return (
     <FullScreenProvider watching={watching}>

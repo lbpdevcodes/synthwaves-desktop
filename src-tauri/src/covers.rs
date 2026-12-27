@@ -10,6 +10,7 @@ use tauri::http::{Request, Response, StatusCode};
 use tauri::{AppHandle, Manager, UriSchemeContext, UriSchemeResponder, Wry};
 
 use crate::Site;
+use crate::downloads::Kept;
 
 pub const SCHEME: &str = "cover";
 
@@ -81,7 +82,11 @@ async fn find(app: &AppHandle, id: i64) -> Option<Picture> {
     if let Some(cover) = shown.find(&home, id) {
         return Some(cover);
     }
-    let cover = site.cover(id).await.ok()?;
+    // One kept with a downloaded song needs no server.
+    let cover = match app.state::<Kept>().cover(id) {
+        Some(cover) => cover,
+        None => site.cover(id).await.ok()?,
+    };
     shown.keep(&home, id, cover.clone());
     Some(cover)
 }

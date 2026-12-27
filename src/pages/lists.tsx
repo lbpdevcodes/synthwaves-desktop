@@ -1,16 +1,32 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useNavigate } from "react-router";
 import { TextButton } from "../components/buttons";
 import { PlusIcon } from "../components/icons";
 import { Loaded, Note, PageTitle, Shelf } from "../components/page";
 import { SongTable } from "../components/song-table";
 import { AlbumTiles, ArtistTiles, FolderTiles, PlaylistTiles, VideoTiles } from "../components/tiles";
+import { useDownloads } from "../downloads";
 import { useNewPlaylist } from "../editing/playlist-dialogs";
+import { pageNumber } from "../frame/places";
+import { isOffline } from "../lib/trouble";
 import { useLibrary } from "../library";
 import { mostPlayedFirst, newestFirst, recentlyPlayedFirst } from "../orders";
+
+// With no connection the app opens at what is on this computer. Later on, Home is Home.
+function useOfflineStart(error: unknown) {
+  const some = useDownloads().kept.length > 0;
+  const navigate = useNavigate();
+  const lost = isOffline(error) && some;
+  useEffect(() => {
+    if (lost && pageNumber() === 0) void navigate("/downloads", { replace: true });
+  }, [lost, navigate]);
+}
 
 export function HomePage() {
   const library = useLibrary();
   const home = useQuery(library.home);
+  useOfflineStart(home.error);
   const playlists = useQuery(library.playlists);
   const recent = recentlyPlayedFirst(playlists.data ?? []);
   return (

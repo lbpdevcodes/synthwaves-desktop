@@ -340,6 +340,7 @@ describe("an album", () => {
     open("/albums");
     fireEvent.contextMenu(await screen.findByRole("link", { name: /^Short Tones, / }));
     expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual([
+      "Download",
       "Edit…",
       "Merge another album into this…",
       "Delete…",

@@ -320,15 +320,16 @@ describe("a playlist itself", () => {
     fireEvent.contextMenu(await screen.findByRole("link", { name: /^Focus/ }));
     expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual([
       "Pin to sidebar",
+      "Download",
       "Rename…",
       "Merge another playlist into this…",
       "Delete…",
     ]);
   });
-  it("offers Favorites only a pin", async () => {
+  it("offers Favorites only a pin and a download", async () => {
     open("/playlists");
     fireEvent.contextMenu(await screen.findByRole("link", { name: /^Favorites, / }));
-    expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Unpin from sidebar"]);
+    expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Unpin from sidebar", "Download"]);
   });
 });
 

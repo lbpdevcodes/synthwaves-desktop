@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remove-downloads"
+description = "Enables the remove_downloads command without any pre-configured scope."
+commands.allow = ["remove_downloads"]
+
+[[permission]]
+identifier = "deny-remove-downloads"
+description = "Denies the remove_downloads command without any pre-configured scope."
+commands.deny = ["remove_downloads"]

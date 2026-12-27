@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::thread;
 
 use synthwaves_core::Error;
-use synthwaves_core::storage::{Bucket, Put, Storage};
+use synthwaves_core::storage::{Bucket, Got, Put, Source, Storage};
 use url::Url;
 
 /// Takes one whole request, answers it, and gives back its head and body.
@@ -100,4 +100,44 @@ async fn nobody_there_is_being_offline() {
     let url = Url::parse("http://127.0.0.1:1/key").unwrap();
     let answer = Bucket::new().unwrap().put(put(url, &path), &|_| ()).await;
     assert_eq!(answer, Err(Error::Offline));
+}
+
+/// Fetches from a server that gives this answer, into a file of its own.
+async fn fetched(answer: &'static str, name: &str) -> (Result<Got, Error>, Option<Vec<u8>>) {
+    let (url, _) = storage(answer);
+    let to = std::env::temp_dir().join(format!("synthwaves-fetched-{}-{name}", std::process::id()));
+    let got = Bucket::new().unwrap().get(url, &to, &|_, _| ()).await;
+    let bytes = std::fs::read(&to).ok();
+    let _ = std::fs::remove_file(to);
+    (got, bytes)
+}
+
+#[tokio::test]
+async fn a_file_comes_whole_with_its_type() {
+    let (got, bytes) = fetched(
+        "HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nContent-Length: 5\r\n\r\nsound",
+        "whole",
+    )
+    .await;
+    let whole = Got {
+        size: 5,
+        content_type: Some("audio/flac".into()),
+    };
+    assert_eq!((got, bytes.as_deref()), (Ok(whole), Some(b"sound".as_slice())));
+}
+
+#[tokio::test]
+async fn a_file_cut_short_is_no_file() {
+    let (got, _) = fetched(
+        "HTTP/1.1 200 OK\r\nContent-Length: 50\r\nConnection: close\r\n\r\nsound",
+        "short",
+    )
+    .await;
+    assert_eq!(got, Err(Error::Offline));
+}
+
+#[tokio::test]
+async fn a_file_storage_has_not_got_is_not_found() {
+    let (got, bytes) = fetched("HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno", "none").await;
+    assert_eq!((got, bytes), (Err(Error::NotFound), None));
 }

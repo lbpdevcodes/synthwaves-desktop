@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router";
 import { IconButton } from "../components/buttons";
 import { Cover, Mosaic } from "../components/cover";
 import { Dialog } from "../components/dialog";
+import { DownloadButton } from "../components/download";
 import { PinIcon } from "../components/icons";
 import { MoreButton } from "../components/more-button";
 import { ListHeader, Loaded, Note, Shelf } from "../components/page";
@@ -45,7 +46,12 @@ export function AlbumPage() {
               </>
             }
             songs={songs}
-            beside={<MoreButton items={() => menu({ id, title, artist, artist_id, cover_id })} />}
+            beside={
+              <>
+                <DownloadButton songs={songs} />
+                <MoreButton items={() => menu({ id, title, artist, artist_id, cover_id })} />
+              </>
+            }
           />
           {songs.length ? (
             <SongTable key={`${id} ${key}`} label={title} songs={songs} numbered />
@@ -73,6 +79,7 @@ export function PlaylistPage() {
             songs={tracks}
             beside={
               <>
+                <DownloadButton songs={tracks} />
                 <IconButton
                   label={pins.has(id) ? "Unpin from sidebar" : "Pin to sidebar"}
                   on={pins.has(id)}

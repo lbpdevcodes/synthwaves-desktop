@@ -6,6 +6,7 @@
 
 mod commands;
 mod covers;
+mod downloads;
 mod menu;
 mod secrets;
 mod updates;
@@ -39,6 +40,7 @@ fn main() {
             let network = Arc::new(Network::new()?);
             let site: Site = Arc::new(Synthwaves::new(network, Arc::new(secrets::SystemSecrets::default())));
             app.manage(uploads::new(app.handle(), site.clone())?);
+            app.manage(downloads::new(app.handle(), site.clone())?);
             app.manage(site);
             app.manage(covers::Shown::default());
             app.manage(updates::Updates::default());
@@ -54,6 +56,13 @@ fn main() {
             commands::signed_in,
             commands::stream,
             commands::subtitles,
+            downloads::download,
+            downloads::download_again,
+            downloads::downloaded,
+            downloads::downloads,
+            downloads::remove_downloads,
+            downloads::revise_downloads,
+            downloads::stop_downloads,
             updates::restart_to_update,
             updates::update,
             uploads::choose_uploads,

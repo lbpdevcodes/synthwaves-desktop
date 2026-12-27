@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useDownloads } from "../downloads";
 import { useServer } from "../lib/context";
 import { isNotFound } from "../lib/trouble";
 import { useLibrary, WITHOUT_MUSIC, type Artist } from "../library";
 import { usePlayer } from "../player/player";
-import { asQueued, type ListedTrack } from "../player/queue";
+import { asQueued, type ListedTrack, type Revision } from "../player/queue";
 import type { Changes } from "./drafts";
 
 export interface SongDetail {
@@ -44,15 +45,21 @@ export function useLibraryEdits() {
   const client = useQueryClient();
   const library = useLibrary();
   const player = usePlayer();
+  const downloads = useDownloads();
+  // The queue has its own copy of each song, and so has this computer of a downloaded one.
+  const revise = (revision: Revision) => {
+    player.revise(revision);
+    downloads.revise(revision);
+  };
 
   const readAgain = () =>
     void client.invalidateQueries({ predicate: ({ queryKey }) => !WITHOUT_MUSIC.includes(queryKey[0]) });
-  // The queue has its own copy of each song. One that can't be read keeps its old names.
+  // Songs that can't be read keep their old names.
   const relabel = (songs: Promise<ListedTrack[]>) =>
     songs.then(
       (fresh) => {
         const now = new Map(fresh.map((song) => [song.id, song]));
-        player.revise((queued) => (now.has(queued.id) ? asQueued(now.get(queued.id)!) : queued));
+        revise((queued) => (now.has(queued.id) ? asQueued(now.get(queued.id)!) : queued));
       },
       () => undefined,
     );
@@ -101,19 +108,19 @@ export function useLibraryEdits() {
           onGone(id);
         }
       } finally {
-        player.revise((queued) => (gone.has(queued.id) ? null : queued));
+        revise((queued) => (gone.has(queued.id) ? null : queued));
         readAgain();
       }
     },
     deleteAlbum: async (id: number) => {
       await change("DELETE", `/api/v1/albums/${id}`);
-      player.revise((queued) => (queued.album_id === id ? null : queued));
+      revise((queued) => (queued.album_id === id ? null : queued));
       readAgain();
     },
     deleteArtist: async (artist: Artist) => {
       await change("DELETE", `/api/v1/artists/${artist.id}`);
       const albums = new Set(ownAlbums(artist).map(({ id }) => id));
-      player.revise((queued) => (queued.artist_id === artist.id || albums.has(queued.album_id) ? null : queued));
+      revise((queued) => (queued.artist_id === artist.id || albums.has(queued.album_id) ? null : queued));
       readAgain();
     },
     mergeAlbum: async (from: number, into: number) => {

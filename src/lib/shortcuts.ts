@@ -20,7 +20,7 @@ export type Action =
   | Section
   | "sign_out";
 
-export const SECTIONS = ["home", "playlists", "artists", "albums", "videos"] as const;
+export const SECTIONS = ["home", "playlists", "artists", "albums", "videos", "downloads"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export type Press = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
@@ -35,6 +35,7 @@ const ANYWHERE: Record<string, Action> = {
   "3": "artists",
   "4": "albums",
   "5": "videos",
+  "6": "downloads",
   "[": "back",
   "]": "forward",
   f: "search",

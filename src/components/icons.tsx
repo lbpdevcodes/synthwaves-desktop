@@ -124,6 +124,7 @@ const skip = (seconds: number, arrow: string) =>
   );
 export const BackTenIcon = skip(10, "M6.3 7A8.2 8.2 0 1 0 12 4.8H8.5M11 2 8.2 4.8 11 7.6");
 export const ForwardThirtyIcon = skip(30, "M17.7 7A8.2 8.2 0 1 1 12 4.8h3.5M13 2l2.8 2.8L13 7.6");
+export const DownloadIcon = drawn(<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />);
 export const UploadIcon = drawn(
   <path d="M12 15.5V4.5m0 0L7.5 9M12 4.5 16.5 9M4.5 15v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3" />,
 );

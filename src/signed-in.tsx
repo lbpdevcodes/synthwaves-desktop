@@ -1,12 +1,14 @@
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createHashRouter, RouterProvider } from "react-router";
+import { DownloadsProvider } from "./downloads";
 import { Frame } from "./frame/frame";
 import { Places, PlacesProvider } from "./frame/places";
 import { ServerProvider, useServer } from "./lib/context";
 import type { Server } from "./lib/server";
 import { isSignedOut, wordsFor } from "./lib/trouble";
 import { AlbumPage, ArtistPage, PlaylistPage } from "./pages/details";
+import { DownloadsPage } from "./pages/downloads";
 import { AlbumsPage, ArtistsPage, HomePage, PlaylistsPage, VideosPage } from "./pages/lists";
 import { SearchPage } from "./pages/search";
 import { ShowPage } from "./pages/show";
@@ -50,6 +52,7 @@ const newRouter = (onSignOut: () => void) =>
         { path: "/videos", element: <VideosPage /> },
         { path: "/videos/:id", element: <VideoPage /> },
         { path: "/shows/:id", element: <ShowPage /> },
+        { path: "/downloads", element: <DownloadsPage /> },
         { path: "/search", element: <SearchPage /> },
       ],
     },
@@ -95,6 +98,15 @@ function newVisit(server: Server, onSignedOut: Leave) {
           },
         }),
     },
+    downloads: {
+      ...server.downloads,
+      hear: (ear) =>
+        server.downloads.hear((news) => {
+          ear(news);
+          const lost = news.downloads.find(({ keeping }) => keeping.kind === "failed" && isSignedOut(keeping.error));
+          if (lost?.keeping.kind === "failed") leave(wordsFor(lost.keeping.error));
+        }),
+    },
   };
   return {
     server: watched,
@@ -114,14 +126,16 @@ export function SignedIn({ onSignedOut }: { onSignedOut: Leave }) {
   return (
     <ServerProvider value={server}>
       <QueryClientProvider client={client}>
-        <PlayerProvider>
-          <PlayerWatch onSignedOut={leave} />
-          <PlacesProvider value={places}>
-            <FilmProvider value={film}>
-              <RouterProvider router={router} />
-            </FilmProvider>
-          </PlacesProvider>
-        </PlayerProvider>
+        <DownloadsProvider>
+          <PlayerProvider>
+            <PlayerWatch onSignedOut={leave} />
+            <PlacesProvider value={places}>
+              <FilmProvider value={film}>
+                <RouterProvider router={router} />
+              </FilmProvider>
+            </PlacesProvider>
+          </PlayerProvider>
+        </DownloadsProvider>
       </QueryClientProvider>
     </ServerProvider>
   );

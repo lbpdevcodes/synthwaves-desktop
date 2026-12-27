@@ -2,13 +2,13 @@
 //! server signs, and with nothing that says who sends it.
 
 use std::io::SeekFrom;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream;
 use tokio::fs::File;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::watch;
 use tokio::time::timeout;
 use url::Url;
@@ -32,6 +32,20 @@ pub trait Storage: Send + Sync {
     /// Says how many bytes have gone, as they go. Gives back the tag storage
     /// knows them by, which joins a part to the others.
     async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<Option<String>, Error>;
+}
+
+/// What came of a file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Got {
+    pub size: u64,
+    pub content_type: Option<String>,
+}
+
+#[async_trait]
+pub trait Source: Send + Sync {
+    /// Writes the whole file there. Says how much has come, and of how much
+    /// when that is known.
+    async fn get(&self, from: Url, to: &Path, came: &(dyn Fn(u64, Option<u64>) + Send + Sync)) -> Result<Got, Error>;
 }
 
 /// A long file may take an hour. Only this long without a byte moving, or
@@ -87,6 +101,39 @@ impl Storage for Bucket {
             }
             status => Err(Error::Refused { status }),
         }
+    }
+}
+
+#[async_trait]
+impl Source for Bucket {
+    async fn get(&self, from: Url, to: &Path, came: &(dyn Fn(u64, Option<u64>) + Send + Sync)) -> Result<Got, Error> {
+        let asked = timeout(SILENCE, self.0.get(from).send()).await;
+        let mut answer = asked.map_err(|_| Error::Offline)?.map_err(|_| Error::Offline)?;
+        match answer.status().as_u16() {
+            200 => {}
+            404 => return Err(Error::NotFound),
+            status => return Err(Error::Refused { status }),
+        }
+        let content_type = answer.headers().get("content-type");
+        let content_type = content_type.and_then(|kind| kind.to_str().ok()).map(str::to_owned);
+        let all = answer.content_length();
+        let mut file = File::create(to).await.map_err(|_| Error::NoRoom)?;
+        let mut size = 0;
+        loop {
+            let piece = timeout(SILENCE, answer.chunk()).await.map_err(|_| Error::Offline)?;
+            let Some(piece) = piece.map_err(|_| Error::Offline)? else {
+                break;
+            };
+            file.write_all(&piece).await.map_err(|_| Error::NoRoom)?;
+            size += piece.len() as u64;
+            came(size, all);
+        }
+        file.sync_all().await.map_err(|_| Error::NoRoom)?;
+        // A line cut short is an error already, unless nobody said how much there was.
+        if all.is_some_and(|all| all != size) {
+            return Err(Error::Offline);
+        }
+        Ok(Got { size, content_type })
     }
 }
 

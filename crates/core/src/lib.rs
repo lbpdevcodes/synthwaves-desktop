@@ -4,10 +4,12 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 mod client;
+mod downloads;
 mod error;
 mod home;
 pub mod http;
 mod session;
+mod shelf;
 mod song_file;
 pub mod storage;
 mod store;
@@ -15,9 +17,11 @@ mod token;
 mod uploads;
 
 pub use client::{Change, Media, Picture, Synthwaves};
+pub use downloads::{Download, DownloadNews, Downloads, Keeping};
 pub use error::Error;
 pub use home::Home;
 pub use session::{Secrets, Session, SignIn};
+pub use shelf::{Song, Sound};
 pub use song_file::{SongFile, music_endings, music_in};
 pub use token::Token;
 pub use uploads::{Progress, Upload, Uploads};

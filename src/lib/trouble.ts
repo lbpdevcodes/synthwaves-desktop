@@ -7,6 +7,7 @@ const WORDS: Record<string, string> = {
   offline: "Can't reach your server. Check its address and your connection, then try again.",
   not_found: "This isn't in your library any more, or its file is missing.",
   password_store: "Your computer's password store refused. Unlock it, then try again.",
+  no_room: "This couldn't be kept on this computer. Check that its disk has room, then try again.",
   file_gone: "This file isn't where it was. Choose it again.",
   file_locked: "Your computer won't let the app read this file.",
   not_music: "This isn't music this app can read. It takes MP3, FLAC, M4A, AAC, OGG, Opus and WAV.",
@@ -20,6 +21,7 @@ const kindOf = (error: unknown): string =>
   typeof error === "object" && error !== null && "kind" in error ? String(error.kind) : "";
 
 export const isNotFound = (error: unknown): boolean => kindOf(error) === "not_found";
+export const isOffline = (error: unknown): boolean => kindOf(error) === "offline";
 export const isSignedOut = (error: unknown): boolean => kindOf(error) === "signed_out";
 
 // An edit it turned down, in the server's own words if it gave any.

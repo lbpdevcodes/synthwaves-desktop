@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useMatch, useNavigate } from "react-router";
 import { Dialog } from "../components/dialog";
+import { useDownloadItem } from "../components/download";
 import { Field } from "../components/fields";
 import { Finder, type Goal } from "../components/finder";
 import type { MenuItem } from "../components/menu";
@@ -135,6 +136,8 @@ function addedWords(name: string, added: number, of: number): string {
 
 // What can be done with a playlist, from its page or its cover.
 export function usePlaylistMenu() {
+  const library = useLibrary();
+  const download = useDownloadItem();
   const over = useOverThePage();
   const edits = usePlaylistEdits();
   const pins = usePins();
@@ -207,6 +210,7 @@ export function usePlaylistMenu() {
 
   return ({ id, name }: Named): MenuItem[] => [
     { name: pins.has(id) ? "Unpin from sidebar" : "Pin to sidebar", onPick: () => pins.toggle(id) },
+    download(library.playlist(id), ({ tracks }) => tracks),
     ...(isOwn(id)
       ? [
           { name: "Rename…", apart: true, onPick: () => rename({ id, name }) },
