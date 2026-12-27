@@ -15,6 +15,8 @@ export const tauri: Server = {
   cover: (id) => convertFileSrc(String(id), "cover"),
   isFullScreen: () => getCurrentWindow().isFullscreen(),
   setFullScreen: (on) => getCurrentWindow().setFullscreen(on),
+  update: () => invoke("update"),
+  restartToUpdate: () => invoke("restart_to_update"),
   onMenu: (hear) => {
     const listening = listen<string>("menu", ({ payload }) => hear(payload));
     return () => void listening.then((stop) => stop());

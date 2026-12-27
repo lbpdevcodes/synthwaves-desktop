@@ -6,6 +6,8 @@ const WORDS: Record<string, string> = {
   not_found: "This isn't in your library any more, or its file is missing.",
   password_store: "Your computer's password store refused. Unlock it, then try again.",
   changed: "This playlist was changed somewhere else, so nothing was done. Here it is as it is now.",
+  update_failed: "The update couldn't be installed. Try again, or download the newest version from GitHub.",
+  update_needs_moving: "Move synthwaves.fm to your Applications folder and open it there, then update.",
   unplayable: "This can't be played here. Try again, or play something else.",
 };
 

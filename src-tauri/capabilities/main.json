@@ -12,10 +12,12 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-change",
     "allow-read",
+    "allow-restart-to-update",
     "allow-sign-in",
     "allow-sign-out",
     "allow-signed-in",
     "allow-stream",
-    "allow-subtitles"
+    "allow-subtitles",
+    "allow-update"
   ]
 }

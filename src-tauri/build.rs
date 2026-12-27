@@ -3,11 +3,13 @@
 const COMMANDS: &[&str] = &[
     "change",
     "read",
+    "restart_to_update",
     "sign_in",
     "sign_out",
     "signed_in",
     "stream",
     "subtitles",
+    "update",
 ];
 
 fn main() {

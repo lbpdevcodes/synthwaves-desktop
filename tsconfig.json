@@ -13,7 +13,8 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "scenes", "tests", "*.ts"]
+  "include": ["src", "scenes", "scripts", "tests", "*.ts"]
 }

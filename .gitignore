@@ -7,3 +7,4 @@
 # Local to one machine
 /.mcp.json
 /.claude
+/release.json

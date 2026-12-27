@@ -1,18 +1,16 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
-  # Installers only on request: they are slow, and most changes don't need them.
-  workflow_dispatch:
+  # release.yml runs the same checks before it builds a release.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   app:
@@ -42,20 +40,5 @@ jobs:
       - run: npm run lint
       - run: cargo test --workspace --no-fail-fast
       - name: The app
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         run: npm run tauri build -- --no-bundle
-      - name: Unsigned installers
-        if: github.event_name == 'workflow_dispatch'
-        run: npm run tauri build
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          name: synthwaves-${{ matrix.os }}
-          if-no-files-found: error
-          path: |
-            target/release/bundle/dmg/*.dmg
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
-            target/release/bundle/deb/*.deb
-            target/release/bundle/rpm/*.rpm
-            target/release/bundle/appimage/*.AppImage

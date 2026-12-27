@@ -1,0 +1,136 @@
+# Every merge to main that changes the app becomes a release: checked, built and signed for each system,
+# then published together or not at all. Installed copies find it through latest.json.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", LICENSE, .gitignore]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so that the newest version is also the last one published. Of those waiting, GitHub keeps
+# the newest, which has the others' changes too.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: checks
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            files: |
+              target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
+          - os: windows-latest
+            args: --bundles nsis
+            files: |
+              target/release/bundle/nsis/*-setup.exe
+              target/release/bundle/nsis/*-setup.exe.sig
+          - os: ubuntu-22.04
+            args: --bundles appimage,deb,rpm
+            files: |
+              target/release/bundle/appimage/*.AppImage
+              target/release/bundle/appimage/*.AppImage.sig
+              target/release/bundle/deb/*.deb
+              target/release/bundle/rpm/*.rpm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    # Holds the secrets, and gives them to main only.
+    environment: release
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev patchelf xdg-utils
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+      - name: Number the build
+        run: node scripts/release-config.ts ${{ github.run_number }} > release.json
+      - name: Apple's key
+        if: runner.os == 'macOS'
+        env:
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          (umask 077 && printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/apple.p8")
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple.p8" >> "$GITHUB_ENV"
+      - name: Build, sign and notarize for macOS
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: npm run tauri build -- ${{ matrix.args }} --config release.json
+      - name: Build
+        if: runner.os != 'macOS'
+        run: npm run tauri build -- ${{ matrix.args }} --config release.json
+      # Without the secrets Tauri builds an unsigned app and says nothing, so ask macOS itself.
+      - name: Would another Mac open it?
+        if: runner.os == 'macOS'
+        run: |
+          app=(target/universal-apple-darwin/release/bundle/macos/*.app)
+          codesign --verify --deep --strict "${app[0]}"
+          xcrun stapler validate "${app[0]}"
+          spctl --assess --type execute --verbose "${app[0]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: ${{ matrix.files }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Gather the files
+        run: |
+          mkdir release
+          find built -type f -exec mv {} release/ \;
+          version=$(node scripts/release-config.ts ${{ github.run_number }} | jq -r .version)
+          node scripts/write-latest.ts "$version" release
+          rm release/*.sig
+          echo "version=$version" >> "$GITHUB_ENV"
+      # gh keeps a release a draft until every file is up.
+      - name: Publish
+        run: |
+          gh release create "v$version" release/* --target "$GITHUB_SHA" --latest --title "synthwaves.fm $version" \
+            --generate-notes --notes "macOS 13.3 or later. The Windows and Linux builds are untested, and Windows warns that the installer is unsigned."
