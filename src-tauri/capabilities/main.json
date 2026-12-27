@@ -13,6 +13,7 @@
     "allow-change",
     "allow-read",
     "allow-restart-to-update",
+    "allow-set-cover",
     "allow-sign-in",
     "allow-sign-out",
     "allow-signed-in",

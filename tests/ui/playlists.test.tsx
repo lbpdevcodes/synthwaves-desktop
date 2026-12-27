@@ -341,6 +341,29 @@ it("an edit after the sign-in has ended goes to the sign-in page, which says why
 });
 
 describe("a dialog", () => {
+  it("answers once, however often and however Return is pressed", async () => {
+    const { writes } = open("/playlists/1");
+    await table();
+    await keys("{Control>}n{/Control}");
+    await dialog();
+    await keys("Dusk{Control>}{Enter}{Enter}{/Control}{Enter}");
+    await heading("Dusk");
+    expect(writes()).toEqual(["POST /api/v1/playlists"]);
+  });
+  it("answers once when two presses come before it is drawn again", async () => {
+    const { writes } = open("/playlists/1");
+    await table();
+    await keys("{Control>}n{/Control}");
+    await dialog();
+    await keys("Dusk");
+    act(() => {
+      const form = screen.getByRole<HTMLFormElement>("dialog");
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    await heading("Dusk");
+    expect(writes()).toEqual(["POST /api/v1/playlists"]);
+  });
   it("keeps Tab going round inside it, both ways", async () => {
     open("/playlists/1");
     await table();

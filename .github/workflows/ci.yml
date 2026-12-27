@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-22.04]
+        # GitHub is short of its ARM Macs, and a job that waits 15 minutes for one is cancelled.
+        os: [macos-15-intel, windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

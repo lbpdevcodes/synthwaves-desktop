@@ -71,6 +71,14 @@ the pretend server first.
     taken out by entry (`entries.ts`), never by song, since a playlist can hold one twice. The
     entries are read first and must match what is shown, or nothing is done. Edits made while
     one is on its way go together after it (`playlist-rows.ts`).
+  - A form for a song, album or artist (`editing/*-dialogs.tsx`) reads it first (`reading.tsx`)
+    and sends only the fields that changed (`drafts.ts`). The server moves a song whenever it is
+    sent an artist or album, even the ones it has: a guest's song would leave its album. A save
+    in several steps (genres, a cover) goes on from where it stopped.
+  - After an edit every list with music is read again, and `player.revise` renames or drops the
+    queue's own copies (`library-edits.ts`).
+  - Delete and Backspace only ever take songs out of a playlist. Deleting from the library is a
+    menu item, since the audio file goes for good.
   - `frame/places.ts` remembers each page's scroll, chosen rows and order, so Back finds them.
     `main` is keyed by path, because a new list would otherwise inherit the old scroll.
   - The queue, pins, volume, repeat and sidebar width are kept in localStorage.
@@ -137,3 +145,7 @@ the pretend server first.
   is written straight after it.
 - Rows are dragged with mouse events. A row's `mousedown` is prevented, to keep the focus on
   its table, and an HTML drag would never start.
+- `<input type="file">` needs no plugin: wry opens the system's file chooser on a Mac. Read in
+  its source, not yet tried in the app. A cover's bytes go to the `set_cover` command as they are, never a path.
+- The network gives up after 30 silent seconds, an upload's own time included, so a cover is
+  at most 10 MB.

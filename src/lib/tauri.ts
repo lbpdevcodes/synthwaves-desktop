@@ -10,6 +10,9 @@ export const tauri: Server = {
   signOut: () => invoke("sign_out"),
   read: (path) => invoke("read", { path }),
   change: (method, path, body) => invoke("change", { method, path, body }),
+  // The bytes go as they are, so what they are for goes beside them.
+  setCover: async (album, picture) =>
+    invoke("set_cover", await picture.arrayBuffer(), { headers: { album: String(album) } }),
   stream: (kind, id) => invoke("stream", { kind, id }),
   subtitles: (video, id) => invoke("subtitles", { video, id }),
   cover: (id) => convertFileSrc(String(id), "cover"),

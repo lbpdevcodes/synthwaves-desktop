@@ -63,6 +63,9 @@ function Window({ onSignOut }: { onSignOut(): void }) {
   const { pathname, key } = useLocation();
   // Going anywhere shows the page gone to.
   useEffect(() => showNowPlaying(false), [key]);
+  // So does a queue that lost its last song.
+  const silent = usePlayer().queue === null;
+  useEffect(() => void (silent && showNowPlaying(false)), [silent]);
   useScrollPlace(page);
 
   return (

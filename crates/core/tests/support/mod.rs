@@ -62,6 +62,7 @@ impl Http for Server {
                     .collect::<Vec<_>>()
                     .join("&"),
                 Body::Json(json) => json.to_string(),
+                Body::File { field, bytes } => format!("{field}: {}", String::from_utf8_lossy(&bytes)),
             },
         });
         let answer = self.answers.lock().unwrap().pop_front();

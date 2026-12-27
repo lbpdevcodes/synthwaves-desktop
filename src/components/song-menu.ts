@@ -10,6 +10,8 @@ interface SongEdits {
   add(): void;
   // Only in a playlist somebody made.
   takeOut?(): void;
+  editOne(): void;
+  remove(): void;
 }
 
 // What can be done with the chosen songs. `onPlay` plays the list from the one, when there is one.
@@ -53,6 +55,10 @@ export function useSongMenu() {
             },
           ]
         : []),
+      ...(songs.length === 1
+        ? [{ name: "Edit…", keys: isMac ? "⌘I" : "Ctrl+I", apart: true, onPick: edit.editOne }]
+        : []),
+      { name: "Delete from library…", apart: songs.length > 1, onPick: edit.remove },
     ];
   };
 }

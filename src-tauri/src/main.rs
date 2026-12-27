@@ -47,6 +47,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::change,
             commands::read,
+            commands::set_cover,
             commands::sign_in,
             commands::sign_out,
             commands::signed_in,
