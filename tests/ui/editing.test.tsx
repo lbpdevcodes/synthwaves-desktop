@@ -228,6 +228,25 @@ describe("deleting songs", () => {
   });
 });
 
+it("Now Playing goes with the last song in the queue", async () => {
+  open("/albums/2");
+  await table();
+  await keys("{Control>}a{/Control}{Enter}");
+  await player();
+  await userEvent.click(within(await player()).getByRole("button", { name: "Now Playing" }));
+  await rightClick("Short One");
+  await pick("Delete from library…");
+  await press("Delete");
+  await vi.waitFor(() => expect(screen.queryByRole("contentinfo", { name: "Player" })).toBeNull());
+  expect(screen.queryByRole("region", { name: "Now Playing" })).toBeNull();
+  // And it stays away when something plays again.
+  window.location.hash = "/albums/1";
+  await heading("Test Tones");
+  await userEvent.dblClick(within(await table()).getByText("First Tone"));
+  await player();
+  expect(screen.queryByRole("region", { name: "Now Playing" })).toBeNull();
+});
+
 describe("an album", () => {
   it("is edited from its page, and warns that its songs change artist with it", async () => {
     const { change, album } = open("/albums/2");

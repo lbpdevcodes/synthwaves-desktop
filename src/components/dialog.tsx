@@ -36,6 +36,8 @@ export function Dialog({
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
+  // Known at once, where `busy` waits to be drawn: two quick presses are one answer.
+  const answering = useRef(false);
   const [trouble, setTrouble] = useState<unknown>(null);
   useEffect(() => {
     const first = form.current!.querySelector<HTMLElement>(`${FIELDS}, [data-first]`);
@@ -44,13 +46,15 @@ export function Dialog({
   }, []);
 
   const answer = async () => {
-    if (busy || !ready) return;
+    if (answering.current || !ready) return;
+    answering.current = true;
     setBusy(true);
     setTrouble(null);
     try {
       await onDone();
     } catch (error) {
       setTrouble(error);
+      answering.current = false;
       setBusy(false);
     }
   };
@@ -60,7 +64,10 @@ export function Dialog({
       event.preventDefault();
       if (!busy) onLeave();
     }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !careful) void answer();
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !careful) {
+      event.preventDefault();
+      void answer();
+    }
     if (event.key === "Tab") stayInside(event, form.current!);
   };
 

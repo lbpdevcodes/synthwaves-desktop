@@ -129,7 +129,7 @@ the pretend server first.
   is written straight after it.
 - Rows are dragged with mouse events. A row's `mousedown` is prevented, to keep the focus on
   its table, and an HTML drag would never start.
-- The Mac's web view opens the system's file chooser for `<input type="file">` by itself.
-  A cover's bytes go to the `set_cover` command as they are, never a path.
+- `<input type="file">` needs no plugin: wry opens the system's file chooser on a Mac. Read in
+  its source, not yet tried in the app. A cover's bytes go to the `set_cover` command as they are, never a path.
 - The network gives up after 30 silent seconds, an upload's own time included, so a cover is
   at most 10 MB.

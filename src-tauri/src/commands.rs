@@ -64,10 +64,18 @@ pub async fn set_cover(app: App<'_>, request: Request<'_>) -> Result<Value, Erro
         .headers()
         .get("album")
         .and_then(|id| id.to_str().ok()?.parse().ok());
-    let (Some(album), InvokeBody::Raw(picture)) = (album, request.body()) else {
+    let (Some(album), Some(picture)) = (album, picture(request.body())) else {
         return Err(Error::Unreadable);
     };
-    app.set_cover(album, picture.clone()).await
+    app.set_cover(album, picture).await
+}
+
+/// Where a web view blocks Tauri's own protocol, bytes come as a list of numbers.
+fn picture(body: &InvokeBody) -> Option<Vec<u8>> {
+    match body {
+        InvokeBody::Raw(bytes) => Some(bytes.clone()),
+        InvokeBody::Json(numbers) => Vec::deserialize(numbers).ok(),
+    }
 }
 
 #[tauri::command]
@@ -82,4 +90,19 @@ pub async fn stream(app: App<'_>, kind: Kind, id: i64) -> Result<String, Error> 
 #[tauri::command]
 pub async fn subtitles(app: App<'_>, video: i64, id: i64) -> Result<String, Error> {
     app.subtitles(video, id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_arrives_whole_whichever_way_the_window_sends_it() {
+        assert_eq!(picture(&InvokeBody::Raw(vec![0, 255])), Some(vec![0, 255]));
+        assert_eq!(
+            picture(&InvokeBody::Json(serde_json::json!([0, 255]))),
+            Some(vec![0, 255])
+        );
+        assert_eq!(picture(&InvokeBody::Json(serde_json::json!({"a": 1}))), None);
+    }
 }
