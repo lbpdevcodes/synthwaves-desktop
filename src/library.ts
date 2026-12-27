@@ -69,12 +69,21 @@ export interface Folder {
   kind: "show" | "collection";
   videos_count: number;
   cover_id: number | null;
+  // Not said by a server from before SYN-214, and not in a search.
+  genres?: string[];
+  finished_count?: number;
+}
+
+// A video as the videos page lists it. An older server says neither of these.
+export interface Movie extends VideoEntry {
+  genres?: string[];
+  added_at?: string | null;
 }
 
 export interface Videos {
   continuing: VideoEntry[];
   folders: Folder[];
-  movies: VideoEntry[];
+  movies: Movie[];
 }
 
 export interface Show {

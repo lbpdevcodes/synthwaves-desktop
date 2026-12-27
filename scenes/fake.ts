@@ -1,5 +1,5 @@
 import type { Server } from "../src/lib/server";
-import type { Found, Home, Show, Video, VideoEntry, Videos } from "../src/library";
+import type { Found, Home, Movie, Show, Video, VideoEntry, Videos } from "../src/library";
 import { pretendDownloads } from "./downloads";
 import { PretendLibrary } from "./library";
 import { pretendUploads } from "./uploads";
@@ -22,6 +22,27 @@ const signal: VideoEntry[] = [
   { ...film, id: 9, title: "Static", season: 1, episode: 2 },
   { ...film, id: 10, title: "Return", season: 2, episode: 1 },
 ].map((episode) => ({ ...episode, folder_name: "Signal Lost" }));
+
+const GENRES = ["action", "comedy", "drama", "science fiction", "thriller"];
+const [REELS, NIGHTS] = [
+  ["Chrome", "Midnight", "Neon", "Paper", "Static", "Velvet"],
+  ["Harbour", "Highway", "Signal"],
+];
+// Enough for three pages.
+const movies: Movie[] = [
+  { ...film, genres: ["drama"], added_at: "2026-12-01 00:00:00" },
+  ...Array.from({ length: 110 }, (_, index) => ({
+    ...film,
+    id: 100 + index,
+    title: `${REELS[index % 6]} ${NIGHTS[index % 3]}${index < 6 ? "" : ` ${Math.floor(index / 6) + 1}`}`,
+    year: index % 9 ? 1980 + (index % 40) : null,
+    duration: 5400 + index * 30,
+    finished: index % 4 === 0,
+    cover_id: index % 6,
+    genres: [GENRES[index % 5]!],
+    added_at: new Date(Date.UTC(2026, 10, 30) - index * 86_400_000).toISOString(),
+  })),
+];
 
 function answer(library: PretendLibrary, path: string): unknown {
   const url = new URL(path, "http://fake");
@@ -50,13 +71,23 @@ function answer(library: PretendLibrary, path: string): unknown {
     case "videos":
       return {
         continuing: [],
-        folders: [{ id: 1, name: "Signal Lost", kind: "show", videos_count: 3, cover_id: 5 }],
-        movies: [film],
+        folders: [
+          {
+            id: 1,
+            name: "Signal Lost",
+            kind: "show",
+            videos_count: 3,
+            cover_id: 5,
+            genres: ["drama"],
+            finished_count: 0,
+          },
+        ],
+        movies,
       } satisfies Videos;
     case "videos/": {
       const at = signal.findIndex((one) => one.id === Number(id));
       return {
-        ...(signal[at] ?? film),
+        ...(signal[at] ?? movies.find((one) => one.id === Number(id)) ?? film),
         folder: at < 0 ? null : { id: 1, name: "Signal Lost" },
         subtitles: [
           { id: 1, label: "English", language: "en" },

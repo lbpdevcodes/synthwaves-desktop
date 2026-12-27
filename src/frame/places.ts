@@ -23,6 +23,8 @@ export function useScrollPlace(page: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!page) return;
     if (type === "POP") page.scrollTop = scrolled.get(key) ?? 0;
+    // The next page of the same list has the same scroller.
+    else if (type === "PUSH") page.scrollTop = 0;
     const keep = () => void scrolled.set(key, page.scrollTop);
     page.addEventListener("scroll", keep);
     return () => page.removeEventListener("scroll", keep);

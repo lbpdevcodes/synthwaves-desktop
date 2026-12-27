@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { AirPlayButton } from "../components/airplay-button";
 import { IconButton, TextButton } from "../components/buttons";
@@ -113,7 +113,8 @@ function Player({ video, link }: { video: Video; link: string }) {
     return () => clearTimeout(timer);
   }, [moved.times, film.playing]);
   // A control that goes takes the focus with it, and the keys would go nowhere.
-  useEffect(() => {
+  // Before the page is drawn, or a key pressed as the video opens is lost.
+  useLayoutEffect(() => {
     if (!dialog.current!.contains(document.activeElement)) dialog.current!.focus();
   }, [resting, film.failed]);
 

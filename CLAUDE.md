@@ -91,6 +91,10 @@ the pretend server first.
     with no Rust. Both must be asked for right in the click or key, with nothing awaited before. The
     floating window has its own buttons, so its state comes from events. It ends with its episode,
     since the next is another element, which may not float by itself.
+  - The videos page (`pages/videos.tsx`, its rules in `lists/videos.ts`) keeps what is wanted and
+    which page in the address, and the order in localStorage. A page is a step for Back, a filter
+    isn't. The server sends the whole list. One from before SYN-214 says no genres or dates, and the
+    page leaves those choices out.
   - Now Playing (`frame/now-playing.tsx`, ⌘0 or the cover) lies over the page, above the
     player bar, whose seek line is its horizon. Going anywhere closes it.
   - `lists/` is what a song list can do, as plain logic: sort, choose several rows, find
