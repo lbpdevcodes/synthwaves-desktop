@@ -1,9 +1,9 @@
 mod support;
 
 use serde_json::json;
-use support::opened_with;
+use support::{entry, opened_with};
 use synthwaves_core::http::Method;
-use synthwaves_core::{Change, Error, Media, Session};
+use synthwaves_core::{Change, Error, Media};
 
 const STORAGE: &str = "https://bucket.91ca54d7850d252a697743ed85f8491b.r2.cloudflarestorage.com/k3y?X-Amz-Signature=s";
 
@@ -90,18 +90,18 @@ async fn nobody_signed_in_asks_the_server_nothing() {
 #[tokio::test]
 async fn a_session_the_server_no_longer_knows_is_forgotten() {
     let world = opened_with(Some("42.sig"));
-    assert_eq!(world.app.signed_in(), Ok(true));
+    assert_eq!(world.app.signed_in(), Ok("synthwaves.test".parse().ok()));
     world.server.answers(401, &[], "");
     assert_eq!(world.app.read("/web/home").await, Err(Error::SignedOut));
-    assert_eq!(world.app.signed_in(), Ok(false));
+    assert_eq!(world.app.signed_in(), Ok(None));
     assert_eq!(world.store.kept(), None);
 }
 
 #[tokio::test]
 async fn a_password_store_is_asked_once() {
     let world = opened_with(Some("42.sig"));
-    assert_eq!(world.app.signed_in(), Ok(true));
-    *world.store.0.lock().unwrap() = Some(Session::new("another"));
+    assert_eq!(world.app.signed_in(), Ok("synthwaves.test".parse().ok()));
+    *world.store.0.lock().unwrap() = Some(entry("https://synthwaves.test", "another"));
     world.server.answers(200, &[], "{}");
     world.app.read("/web/home").await.unwrap();
     assert_eq!(world.server.asked()[0].pass, "session 42.sig");
@@ -122,13 +122,29 @@ async fn a_song_and_a_video_stream_from_where_the_server_sends_them() {
 }
 
 #[tokio::test]
-async fn nothing_streams_from_anywhere_but_storage() {
+async fn a_server_may_keep_its_files_in_any_r2_account_or_serve_them_itself() {
+    let world = opened_with(Some("42.sig"));
+    for place in [
+        "https://music.0123456789abcdef.r2.cloudflarestorage.com/k",
+        "https://music.0123456789abcdef.eu.r2.cloudflarestorage.com/k",
+        "https://synthwaves.test/media/k?signature=s",
+    ] {
+        world.server.answers(302, &[("location", place)], "");
+        let link = world.app.stream(Media::Song(5)).await.map(String::from);
+        assert_eq!(link.as_deref(), Ok(place));
+    }
+}
+
+#[tokio::test]
+async fn nothing_streams_from_anywhere_else() {
     let world = opened_with(Some("42.sig"));
     for place in [
         "https://evil.test/a.mp3",
-        "https://bucket.another-account.r2.cloudflarestorage.com/k",
         "http://bucket.91ca54d7850d252a697743ed85f8491b.r2.cloudflarestorage.com/k",
         "https://r2.cloudflarestorage.com.evil.test/k",
+        "https://evilr2.cloudflarestorage.com/k",
+        "http://synthwaves.test/media/k",
+        "https://synthwaves.test.evil.test/media/k",
         "/session/new",
     ] {
         world.server.answers(302, &[("location", place)], "");

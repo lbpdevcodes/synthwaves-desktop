@@ -1,8 +1,10 @@
 // What the page needs from outside it. src/lib/tauri.ts is the real one, and scenes/fake.ts a pretend one
 // for tests and for looking at screens.
 export interface Server {
-  signedIn(): Promise<boolean>;
-  signIn(email: string, password: string): Promise<void>;
+  // The address of the server the person is signed in to, or null.
+  signedIn(): Promise<string | null>;
+  // Takes the server's address as it was typed, and gives it back in full.
+  signIn(server: string, email: string, password: string): Promise<string>;
   signOut(): Promise<void>;
   read<T>(path: string): Promise<T>;
   // Gives back what the server says of the change, or null.

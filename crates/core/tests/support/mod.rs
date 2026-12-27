@@ -7,9 +7,8 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use synthwaves_core::http::{Body, Http, Method, Pass, Request, Response};
 use synthwaves_core::storage::{Put, Storage};
-use synthwaves_core::{Error, Secrets, Session, Synthwaves};
+use synthwaves_core::{Error, Secrets, Session, SignIn, Synthwaves};
 use tokio::sync::Notify;
-use url::Url;
 
 #[derive(Default)]
 pub struct Server {
@@ -34,6 +33,12 @@ impl Server {
             headers: headers.iter().map(|(n, v)| ((*n).into(), (*v).into())).collect(),
             body: body.into(),
         }));
+    }
+
+    /// What a synthwaves server says when nobody has signed in.
+    pub fn is_synthwaves(&self) {
+        let failed = r#"{"subsonic-response":{"status":"failed","type":"synthwaves.fm","error":{"code":40}}}"#;
+        self.answers(200, &[], failed);
     }
 
     pub fn is_unreachable(&self) {
@@ -74,25 +79,22 @@ impl Http for Server {
     }
 }
 
+/// Holds one entry of text, as a real password store does.
 #[derive(Default)]
-pub struct Store(pub Mutex<Option<Session>>);
+pub struct Store(pub Mutex<Option<String>>);
 
 impl Store {
     pub fn kept(&self) -> Option<String> {
-        self.0
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|session| session.reveal().to_owned())
+        self.0.lock().unwrap().clone()
     }
 }
 
 impl Secrets for Store {
-    fn read(&self) -> Result<Option<Session>, Error> {
-        Ok(self.0.lock().unwrap().clone())
+    fn read(&self) -> Result<Option<SignIn>, Error> {
+        Ok(self.kept().as_deref().and_then(SignIn::from_secret))
     }
-    fn write(&self, session: &Session) -> Result<(), Error> {
-        *self.0.lock().unwrap() = Some(session.clone());
+    fn write(&self, sign_in: &SignIn) -> Result<(), Error> {
+        *self.0.lock().unwrap() = Some(sign_in.to_secret());
         Ok(())
     }
     fn delete(&self) -> Result<(), Error> {
@@ -101,18 +103,27 @@ impl Secrets for Store {
     }
 }
 
+/// The entry of somebody signed in to this server.
+pub fn entry(home: &str, session: &str) -> String {
+    SignIn::new(home.parse().unwrap(), Session::new(session)).to_secret()
+}
+
 pub struct World {
     pub server: Arc<Server>,
     pub store: Arc<Store>,
     pub app: Arc<Synthwaves>,
 }
 
-/// The app as it opens, with this session kept from last time.
+/// The app as it opens, signed in to synthwaves.test with this session.
 pub fn opened_with(session: Option<&str>) -> World {
+    opened_with_entry(session.map(|session| entry("https://synthwaves.test", session)))
+}
+
+/// The app as it opens, with this in the password store.
+pub fn opened_with_entry(entry: Option<String>) -> World {
     let server = Arc::new(Server::default());
-    let store = Arc::new(Store(Mutex::new(session.map(Session::new))));
-    let home = Url::parse("https://synthwaves.test").unwrap();
-    let app = Arc::new(Synthwaves::new(home, server.clone(), store.clone()));
+    let store = Arc::new(Store(Mutex::new(entry)));
+    let app = Arc::new(Synthwaves::new(server.clone(), store.clone()));
     World { server, store, app }
 }
 

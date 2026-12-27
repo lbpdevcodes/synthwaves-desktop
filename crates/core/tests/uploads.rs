@@ -297,3 +297,23 @@ async fn a_file_goes_nowhere_but_our_own_storage() {
     );
     assert!(going.shelf.puts().is_empty());
 }
+
+#[tokio::test]
+async fn a_song_goes_to_the_server_itself_when_that_is_where_it_keeps_files() {
+    let going = going();
+    going.mints();
+    going.world.server.answers(
+        201,
+        &[],
+        r#"{"signed_id":"signed-1","direct_upload":{"url":"https://synthwaves.test/files/signed-link","headers":{"Content-Type":"audio/mpeg"}}}"#,
+    );
+    going.files();
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+
+    assert_eq!(going.now(), [Progress::Done { already_there: false }]);
+    assert_eq!(
+        going.shelf.puts()[0].url.as_str(),
+        "https://synthwaves.test/files/signed-link"
+    );
+}

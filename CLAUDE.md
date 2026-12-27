@@ -17,7 +17,7 @@ them, the import below is skipped.
 ## Commands
 
 ```bash
-npm run tauri dev                  # the app, on the real synthwaves.fm
+npm run tauri dev                  # the app, on the server you sign in to
 VITE_SCENES=1 npm run tauri dev    # the same window on the pretend server: no account, nothing written
 VITE_SCENES=1 npx vite             # the page alone on http://localhost:1450, for any browser, a hidden one too
 npm test                           # the page, in jsdom
@@ -31,11 +31,19 @@ the pretend server first.
 
 ## Architecture
 
-- **`crates/core`** knows synthwaves.fm and nothing of Tauri, so a phone app can use
+- **`crates/core`** knows a synthwaves server and nothing of Tauri, so a phone app can use
   it: signing in (`POST /session`), the session, `/web/*`, media links and covers.
   Its tests run against a pretend server (`tests/support`).
-  - The session goes only to `/web/…` on the home server. `in_library` checks the
+  - Any server will do. `Home` is its address, read as it was typed: HTTPS only, except on
+    this computer. Before a password is sent, `/rest/ping.view` has to say it is synthwaves.
+  - A session and its server are one `SignIn`, kept as one entry in the password store, so
+    neither is ever used with another's. An entry with no server is from before SYN-205 and
+    means synthwaves.fm.
+  - The session goes only to `/web/…` on the home server. `address` checks the
     address after it is joined.
+  - A song or video plays from R2, whoever's account, or from the server itself. The page's
+    policy can't know the server when it is built, so its `media-src` is any `https:`, and
+    `stream` is what checks a link. An upload's link is checked the same way (`keeps_files`).
   - `/api/v1` takes a token, not the session. The core trades one for the other, keeps the
     token in memory, and lets the page reach only what it edits (`EDITABLE`). The rest of
     `/api/v1` hands out secrets.
@@ -88,7 +96,9 @@ the pretend server first.
     menu item, since the audio file goes for good.
   - `frame/places.ts` remembers each page's scroll, chosen rows and order, so Back finds them.
     `main` is keyed by path, because a new list would otherwise inherit the old scroll.
-  - The queue, pins, volume, repeat and sidebar width are kept in localStorage.
+  - The queue, pins, volume, repeat, sidebar width and last server are kept in localStorage.
+    Ids mean nothing on another server, so signing in to one drops the queue and pins
+    (`lib/last-server.ts`). A cover's address names its server, for the web view's cache.
   - The other modules in `player/`, and `scheme.css`, came from `../synthwaves-api/web`.
 
 ## Found out on a Mac (SYN-192)

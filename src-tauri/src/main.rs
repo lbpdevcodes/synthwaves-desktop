@@ -15,13 +15,10 @@ use std::sync::Arc;
 use synthwaves_core::Synthwaves;
 use synthwaves_core::http::Network;
 use tauri::Manager;
-use url::Url;
 
 /// The one the whole app shares. Tauri finds it by its exact type, and a wrong one only shows
 /// when the app runs, so every file asks for it by this name.
 pub type Site = Arc<Synthwaves>;
-
-const HOME: &str = "https://synthwaves.fm";
 
 fn main() {
     tauri::Builder::default()
@@ -37,13 +34,8 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
         .on_window_event(uploads::on_window_event)
         .setup(|app| {
-            let home = Url::parse(HOME)?;
             let network = Arc::new(Network::new()?);
-            let site: Site = Arc::new(Synthwaves::new(
-                home,
-                network,
-                Arc::new(secrets::SystemSecrets::default()),
-            ));
+            let site: Site = Arc::new(Synthwaves::new(network, Arc::new(secrets::SystemSecrets::default())));
             app.manage(uploads::new(app.handle(), site.clone())?);
             app.manage(site);
             app.manage(covers::Shown::default());

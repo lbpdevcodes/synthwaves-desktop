@@ -1,9 +1,11 @@
-//! Covers for the page, which need the session to fetch: `cover://localhost/3`.
+//! Covers for the page, which need the session to fetch: `cover://localhost/3?of=<server>`.
+//! The server is named for the web view, which keeps a cover by its address: two
+//! servers count their covers alike.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use synthwaves_core::Picture;
+use synthwaves_core::{Home, Picture};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::{AppHandle, Manager, UriSchemeContext, UriSchemeResponder, Wry};
 
@@ -19,7 +21,7 @@ pub struct Shown(Mutex<Recent>);
 #[derive(Default)]
 struct Recent {
     /// The oldest first.
-    covers: VecDeque<(i64, Picture)>,
+    covers: VecDeque<(Home, i64, Picture)>,
     size: usize,
 }
 
@@ -30,24 +32,25 @@ impl Shown {
         *self.recent() = Recent::default();
     }
 
-    fn find(&self, id: i64) -> Option<Picture> {
+    fn find(&self, home: &Home, id: i64) -> Option<Picture> {
         let recent = self.recent();
         recent
             .covers
             .iter()
-            .find(|(shown, _)| *shown == id)
-            .map(|(_, cover)| cover.clone())
+            .find(|(of, shown, _)| of == home && *shown == id)
+            .map(|(.., cover)| cover.clone())
     }
 
-    fn keep(&self, id: i64, cover: Picture) {
+    fn keep(&self, home: &Home, id: i64, cover: Picture) {
         let mut recent = self.recent();
-        if cover.bytes.len() > Self::MOST || recent.covers.iter().any(|(shown, _)| *shown == id) {
+        let known = recent.covers.iter().any(|(of, shown, _)| of == home && *shown == id);
+        if known || cover.bytes.len() > Self::MOST {
             return;
         }
         recent.size += cover.bytes.len();
-        recent.covers.push_back((id, cover));
+        recent.covers.push_back((home.clone(), id, cover));
         while recent.size > Self::MOST {
-            let Some((_, oldest)) = recent.covers.pop_front() else {
+            let Some((.., oldest)) = recent.covers.pop_front() else {
                 break;
             };
             recent.size -= oldest.bytes.len();
@@ -73,11 +76,13 @@ pub fn serve(context: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, resp
 
 async fn find(app: &AppHandle, id: i64) -> Option<Picture> {
     let shown = app.state::<Shown>();
-    if let Some(cover) = shown.find(id) {
+    let site = app.state::<Site>();
+    let home = site.signed_in().ok()??;
+    if let Some(cover) = shown.find(&home, id) {
         return Some(cover);
     }
-    let cover = app.state::<Site>().cover(id).await.ok()?;
-    shown.keep(id, cover.clone());
+    let cover = site.cover(id).await.ok()?;
+    shown.keep(&home, id, cover.clone());
     Some(cover)
 }
 
@@ -97,6 +102,10 @@ fn respond(cover: Option<Picture>) -> Response<Vec<u8>> {
 mod tests {
     use super::*;
 
+    fn home(address: &str) -> Home {
+        address.parse().unwrap()
+    }
+
     fn cover(size: usize) -> Picture {
         Picture {
             content_type: "image/png".into(),
@@ -107,13 +116,26 @@ mod tests {
     #[test]
     fn the_oldest_covers_make_room_for_new_ones() {
         let shown = Shown::default();
+        let home = home("music.example.com");
         for id in 1..=3 {
-            shown.keep(id, cover(Shown::MOST / 2));
+            shown.keep(&home, id, cover(Shown::MOST / 2));
         }
-        assert!(shown.find(1).is_none());
-        assert!(shown.find(2).is_some() && shown.find(3).is_some());
+        assert!(shown.find(&home, 1).is_none());
+        assert!(shown.find(&home, 2).is_some() && shown.find(&home, 3).is_some());
 
         shown.clear();
-        assert!(shown.find(3).is_none());
+        assert!(shown.find(&home, 3).is_none());
+    }
+
+    #[test]
+    fn a_cover_of_one_server_is_never_shown_for_another() {
+        let shown = Shown::default();
+        let (one, other) = (home("one.example.com"), home("other.example.com"));
+        shown.keep(&one, 3, cover(1));
+        assert!(shown.find(&other, 3).is_none());
+
+        shown.keep(&other, 3, cover(2));
+        assert_eq!(shown.find(&one, 3), Some(cover(1)));
+        assert_eq!(shown.find(&other, 3), Some(cover(2)));
     }
 }

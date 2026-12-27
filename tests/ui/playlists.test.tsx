@@ -262,7 +262,7 @@ describe("a playlist's order", () => {
     const grid = await table();
     const before = titles(grid);
     await keys("{Alt>}{ArrowDown}{/Alt}");
-    expect((await screen.findByRole("alert")).textContent).toContain("Can't reach synthwaves.fm");
+    expect((await screen.findByRole("alert")).textContent).toContain("Can't reach your server");
     await vi.waitFor(() => expect(titles(grid)).toEqual(before));
   });
 });

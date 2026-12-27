@@ -29,21 +29,25 @@ pub enum Kind {
     Video,
 }
 
+/// The server the person is signed in to.
 #[tauri::command]
-pub async fn signed_in(app: App<'_>) -> Result<bool, Error> {
-    app.signed_in()
+pub async fn signed_in(app: App<'_>) -> Result<Option<String>, Error> {
+    Ok(app.signed_in()?.map(|home| home.to_string()))
 }
 
+/// Gives back the server's address in full, however it was typed.
 #[tauri::command]
 pub async fn sign_in(
     app: App<'_>,
     uploads: State<'_, Arc<Uploads>>,
+    server: String,
     email: String,
     password: String,
-) -> Result<(), Error> {
+) -> Result<String, Error> {
     // The last sign-in can have ended by itself, with files still in line.
     uploads.forget();
-    app.sign_in(&email, &password).await
+    let home = app.sign_in(&server, &email, &password).await?;
+    Ok(home.to_string())
 }
 
 #[tauri::command]

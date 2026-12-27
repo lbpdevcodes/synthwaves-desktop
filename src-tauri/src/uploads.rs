@@ -59,7 +59,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     let app = window.app_handle();
-    if !app.state::<Site>().signed_in().unwrap_or(false) {
+    if !matches!(app.state::<Site>().signed_in(), Ok(Some(_))) {
         return;
     }
     match drag {
