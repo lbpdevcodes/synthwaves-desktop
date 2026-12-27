@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use support::{World, opened_with};
 use synthwaves_core::storage::{Got, Source};
-use synthwaves_core::{Download, Downloads, Error, Keeping, Song};
+use synthwaves_core::{DownloadNews, Downloads, Error, Keeping, Song};
 use tokio::sync::Notify;
 use url::Url;
 
@@ -96,7 +96,7 @@ struct Keeps {
     world: World,
     tap: Arc<Tap>,
     downloads: Arc<Downloads>,
-    heard: Arc<Mutex<Vec<Download>>>,
+    heard: Arc<Mutex<Vec<DownloadNews>>>,
 }
 
 fn keeps(folder: &Folder) -> Keeps {
@@ -108,7 +108,7 @@ fn keeps(folder: &Folder) -> Keeps {
         world.app.clone(),
         tap.clone(),
         folder.0.clone(),
-        move |_, changed: &[Download]| hears.lock().unwrap().extend_from_slice(changed),
+        move |news| hears.lock().unwrap().push(news),
     ));
     Keeps {
         world,
@@ -228,11 +228,10 @@ async fn each_step_is_told_as_it_comes() {
     keeps.links(5);
     keeps.downloads.add(vec![song(5, None)]).unwrap();
     keeps.downloads.run().await;
-    let told: Vec<_> = keeps
-        .heard
-        .lock()
-        .unwrap()
+    let heard = keeps.heard.lock().unwrap();
+    let told: Vec<_> = heard
         .iter()
+        .flat_map(|news| &news.downloads)
         .map(|one| one.keeping.clone())
         .collect();
     assert_eq!(
@@ -461,4 +460,15 @@ async fn a_cover_the_server_does_not_have_is_asked_for_once() {
     keeps.downloads.run().await;
     assert_eq!(keeps.now(), [KEPT, KEPT]);
     assert_eq!(keeps.world.server.asked().len(), 3);
+}
+
+#[tokio::test]
+async fn one_that_is_removed_is_told_as_gone() {
+    let folder = Folder::new("told-gone");
+    let keeps = keeps(&folder);
+    keeps.downloads.add(vec![song(5, None), song(6, None)]).unwrap();
+    keeps.downloads.remove(&[5]).unwrap();
+    let heard = keeps.heard.lock().unwrap();
+    let last = heard.last().unwrap();
+    assert_eq!((last.downloads.len(), last.gone.as_slice()), (0, [5].as_slice()));
 }

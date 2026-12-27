@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
 use synthwaves_core::storage::Bucket;
 use synthwaves_core::{Download, Downloads, Error, Song, Sound};
 use tauri::async_runtime::{spawn, spawn_blocking};
@@ -14,26 +13,15 @@ use crate::Site;
 
 pub type Kept = Arc<Downloads>;
 
-#[derive(Clone, Serialize)]
-struct News<'a> {
-    going: bool,
-    downloads: &'a [Download],
-}
-
 /// In this computer's own data, which Windows doesn't carry to the person's others.
 pub fn new(app: &AppHandle, site: Site) -> Result<Kept, Box<dyn std::error::Error>> {
     let folder = app.path().app_local_data_dir()?.join("downloads");
     let app = app.clone();
     let source = Arc::new(Bucket::new()?);
-    Ok(Arc::new(Downloads::new(
-        site,
-        source,
-        folder,
-        move |going, downloads| {
-            // A window that is gone hears nothing.
-            let _ = app.emit_to("main", "downloads", News { going, downloads });
-        },
-    )))
+    Ok(Arc::new(Downloads::new(site, source, folder, move |news| {
+        // A window that is gone hears nothing.
+        let _ = app.emit_to("main", "downloads", news);
+    })))
 }
 
 fn go(downloads: &Kept) {
@@ -93,12 +81,18 @@ pub async fn downloaded(kept: State<'_, Kept>, id: i64) -> Result<Response, Erro
     Ok(Response::new(parcel(sound)))
 }
 
-/// An answer in bytes has no room for a type, so it goes first: its length in
-/// one byte, then the type, then the sound.
-fn parcel(Sound { content_type, bytes }: Sound) -> Vec<u8> {
-    let kind = &content_type.as_bytes()[..content_type.len().min(usize::from(u8::MAX))];
-    let length = u8::try_from(kind.len()).unwrap_or(0);
-    [&[length], kind, &bytes].concat()
+/// An answer in bytes has no room for a type, so it goes last: the sound, the
+/// type, then the type's length in one byte.
+fn parcel(sound: Sound) -> Vec<u8> {
+    let Sound {
+        content_type,
+        mut bytes,
+    } = sound;
+    // No type is that long. One that was would go as none.
+    let length = u8::try_from(content_type.len()).unwrap_or(0);
+    bytes.extend(&content_type.as_bytes()[..usize::from(length)]);
+    bytes.push(length);
+    bytes
 }
 
 #[cfg(test)]
@@ -106,11 +100,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_sound_goes_with_its_type_before_it() {
+    fn a_sound_goes_with_its_type_after_it() {
         let sound = Sound {
             content_type: "audio/mp4".into(),
             bytes: vec![1, 2],
         };
-        assert_eq!(parcel(sound), b"\x09audio/mp4\x01\x02");
+        assert_eq!(parcel(sound), b"\x01\x02audio/mp4\x09");
     }
 }

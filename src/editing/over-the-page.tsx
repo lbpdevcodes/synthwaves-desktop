@@ -8,8 +8,8 @@ interface OverThePage {
   // Opens a dialog, which is given what closes it.
   open(shown: Shown): void;
   leave(): void;
-  // Says that something was done, for a while.
-  tell(words: string): void;
+  // Says that something was done, for a while, or in other words than an error's that it wasn't.
+  tell(words: string, trouble?: boolean): void;
   // Says why something wasn't.
   tellTrouble(error: unknown): void;
 }
@@ -50,7 +50,7 @@ export function OverThePageProvider({ children }: { children: ReactNode }) {
         setShown(() => next);
       },
       leave,
-      tell: (words) => setSaid({ words, trouble: false }),
+      tell: (words, trouble = false) => setSaid({ words, trouble }),
       tellTrouble: (error) => setSaid({ words: wordsFor(error), trouble: true }),
     };
   }, []);

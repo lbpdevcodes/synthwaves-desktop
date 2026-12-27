@@ -47,6 +47,11 @@ the pretend server first.
   - `/api/v1` takes a token, not the session. The core trades one for the other, keeps the
     token in memory, and lets the page reach only what it edits (`EDITABLE`). The rest of
     `/api/v1` hands out secrets.
+  - Downloads (`downloads.rs`, and `shelf.rs` for the files) come one at a time, each server's in a
+    folder of its own. `downloads.json` lists the songs, wanted ones too, so they go on at the next
+    launch. A file is named by its song's id, comes as `<id>.part`, and its cover is beside it.
+    Signing out stops them and deletes nothing. What the page edits or deletes goes to the queue and
+    the downloads together (`revise` in `editing/library-edits.ts`).
   - Uploads (`uploads.rs`) do what the API repo's `bin/import_music` does: read the tags
     (`song_file.rs`), send the file from the disk to storage by a signed link (`storage.rs`), then
     file it at `/api/import/tracks`. `POST /api/v1/tracks` would leave it untagged until somebody
@@ -61,6 +66,9 @@ the pretend server first.
   command is named in three places: `main.rs`, `build.rs`, `capabilities/main.json`.
   - `uploads.rs` opens the file chooser and takes files dropped on the window. The page
     (`frame/uploads.tsx`) hears names and progress, never a path.
+  - `downloads.rs` keeps songs in the app's own local data folder, under `downloads/`. The page asks
+    for a song's bytes (`downloaded`) and plays them from memory (`player/song-links.ts`), since no
+    custom address plays sound alike in every web view. The type follows the bytes.
 - **`src`** is the page (React). `lib/server.ts` says what it needs from outside,
   `lib/tauri.ts` is the only file that talks to Tauri, and `scenes/fake.ts` is the
   pretend server.

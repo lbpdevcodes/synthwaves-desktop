@@ -4,6 +4,7 @@ import { useMatch, useNavigate } from "react-router";
 import { TextButton } from "../components/buttons";
 import { Cover } from "../components/cover";
 import { Dialog } from "../components/dialog";
+import { useDownloadItem } from "../components/download";
 import { Field } from "../components/fields";
 import type { MenuItem } from "../components/menu";
 import { wordsFor } from "../lib/trouble";
@@ -161,6 +162,8 @@ export function useAlbumMenu() {
   const edits = useLibraryEdits();
   const navigate = useNavigate();
   const here = useMatch("/albums/:id")?.params.id;
+  const library = useLibrary();
+  const download = useDownloadItem();
 
   const edit = ({ id, title, cover_id }: NamedAlbum) =>
     open((leave) => (
@@ -216,7 +219,8 @@ export function useAlbumMenu() {
     ));
 
   return (album: NamedAlbum): MenuItem[] => [
-    { name: "Edit…", onPick: () => edit(album) },
+    download(library.album(album.id), ({ songs }) => songs),
+    { name: "Edit…", apart: true, onPick: () => edit(album) },
     { name: "Merge another album into this…", onPick: () => merge(album) },
     { name: "Delete…", apart: true, onPick: () => remove(album) },
   ];

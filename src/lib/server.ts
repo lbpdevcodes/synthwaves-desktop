@@ -1,3 +1,5 @@
+import type { ListedTrack } from "../player/queue";
+
 // What the page needs from outside it. src/lib/tauri.ts is the real one, and scenes/fake.ts a pretend one
 // for tests and for looking at screens.
 export interface Server {
@@ -23,6 +25,7 @@ export interface Server {
   // Hears the menu bar's items by id, until the function it gives back is called.
   onMenu(hear: (item: string) => void): () => void;
   uploads: UploadServer;
+  downloads: DownloadServer;
 }
 
 export type UploadProgress =
@@ -58,4 +61,33 @@ export interface UploadServer {
   all(): Promise<Upload[]>;
   // Until the function it gives back is called.
   hear(ear: HearsUploads): () => void;
+}
+
+export type Keeping =
+  | { kind: "waiting" }
+  | { kind: "coming"; percent: number }
+  | { kind: "kept"; size: number }
+  | { kind: "failed"; error: unknown };
+export interface Download {
+  song: ListedTrack;
+  keeping: Keeping;
+}
+// Whether songs are on their way, each one that changed, and the ids of those no longer here.
+export interface DownloadNews {
+  going: boolean;
+  downloads: Download[];
+  gone: number[];
+}
+// Songs kept on this computer. `stream` plays them from there.
+export interface DownloadServer {
+  all(): Promise<Download[]>;
+  add(songs: ListedTrack[]): Promise<void>;
+  // Fetches what failed or was stopped.
+  again(): Promise<void>;
+  stop(): Promise<void>;
+  remove(ids: number[]): Promise<void>;
+  // Songs that have other names now.
+  revise(songs: ListedTrack[]): Promise<void>;
+  // Until the function it gives back is called.
+  hear(ear: (news: DownloadNews) => void): () => void;
 }

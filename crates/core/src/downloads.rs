@@ -27,6 +27,14 @@ pub struct Download {
     pub keeping: Keeping,
 }
 
+/// Whether songs are coming, each one that changed, and those no longer here.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DownloadNews {
+    pub going: bool,
+    pub downloads: Vec<Download>,
+    pub gone: Vec<i64>,
+}
+
 /// What isn't on the shelf's list: how the one coming goes, and what failed since the app opened.
 #[derive(Default)]
 struct Line {
@@ -37,7 +45,7 @@ struct Line {
     stopped: bool,
 }
 
-type Hear = dyn Fn(bool, &[Download]) + Send + Sync;
+type Hear = dyn Fn(DownloadNews) + Send + Sync;
 
 /// They come one at a time, each server's in a place of its own: ids mean
 /// nothing on another. Signing out leaves them where they are.
@@ -46,30 +54,32 @@ pub struct Downloads {
     source: Arc<dyn Source>,
     root: PathBuf,
     line: Mutex<Line>,
+    /// Held while news is read and told, so an older one never comes after a newer.
+    telling: Mutex<()>,
     stop: Notify,
     hear: Box<Hear>,
 }
 
 impl Downloads {
-    /// `hear` is told whether songs are coming, and each one that changed.
     pub fn new(
         site: Arc<Synthwaves>,
         source: Arc<dyn Source>,
         root: PathBuf,
-        hear: impl Fn(bool, &[Download]) + Send + Sync + 'static,
+        hear: impl Fn(DownloadNews) + Send + Sync + 'static,
     ) -> Self {
         Self {
             site,
             source,
             root,
             line: Mutex::default(),
+            telling: Mutex::default(),
             stop: Notify::new(),
             hear: Box::new(hear),
         }
     }
 
     pub fn all(&self) -> Result<Vec<Download>, Error> {
-        self.on_shelf(|line| Ok(line.all()))
+        self.on_shelf(|line| Ok(line.all().collect()))
     }
 
     /// Asks for songs. One that failed is tried again. `run` fetches them.
@@ -112,6 +122,7 @@ impl Downloads {
         if on_its_way {
             self.stop.notify_waiters();
         }
+        self.tell(ids);
         Ok(())
     }
 
@@ -174,18 +185,15 @@ impl Downloads {
         }
         // Another run may have begun since the line was found empty.
         running.0 = None;
-        (self.hear)(false, &[]);
+        self.tell(&[]);
     }
 
     /// The next one waiting. With none, the run is over, and that is settled
     /// under the same lock `add` takes, so nothing added is left behind.
     fn next(&self) -> Option<(i64, PathBuf)> {
         let next = self.on_shelf(|line| {
-            let waiting = |one: &Download| one.keeping == Keeping::Waiting;
-            let id = match line.stopped {
-                true => None,
-                false => line.all().into_iter().find(waiting).map(|one| one.song.id),
-            };
+            let first = line.listed().find(|one| line.keeping(one) == Keeping::Waiting);
+            let id = first.map(|one| one.song.id).filter(|_| !line.stopped);
             line.running = id.is_some();
             line.coming = id.map(|id| (id, 0));
             id.map(|id| Ok((id, line.shelf()?.coming(id)))).transpose()
@@ -271,16 +279,22 @@ impl Downloads {
         Ok(())
     }
 
+    /// Tells how these are now, and whether songs are coming.
     fn tell(&self, ids: &[i64]) {
-        let (going, changed) = {
+        let _telling = self.telling.lock().unwrap_or_else(PoisonError::into_inner);
+        let news = {
             let line = self.line();
-            let mut changed = line.all();
-            changed.retain(|one| ids.contains(&one.song.id));
-            (line.running, changed)
+            let changed = |one: &&Listed| ids.contains(&one.song.id);
+            let downloads: Vec<_> = line.listed().filter(changed).map(|one| line.download(one)).collect();
+            let here = |id: &&i64| downloads.iter().any(|one| one.song.id == **id);
+            let gone = ids.iter().filter(|id| !here(id)).copied().collect();
+            DownloadNews {
+                going: line.running,
+                downloads,
+                gone,
+            }
         };
-        if !changed.is_empty() {
-            (self.hear)(going, &changed);
-        }
+        (self.hear)(news);
     }
 
     /// Works on the shelf of the server signed in to, opening it if it isn't.
@@ -306,14 +320,19 @@ impl Line {
         self.open.as_mut().map(|(_, shelf)| shelf).ok_or(Error::SignedOut)
     }
 
-    fn all(&self) -> Vec<Download> {
-        let songs = self.open.iter().flat_map(|(_, shelf)| &shelf.songs);
-        songs
-            .map(|one| Download {
-                song: one.song.clone(),
-                keeping: self.keeping(one),
-            })
-            .collect()
+    fn listed(&self) -> impl Iterator<Item = &Listed> {
+        self.open.iter().flat_map(|(_, shelf)| &shelf.songs)
+    }
+
+    fn all(&self) -> impl Iterator<Item = Download> {
+        self.listed().map(|one| self.download(one))
+    }
+
+    fn download(&self, listed: &Listed) -> Download {
+        Download {
+            song: listed.song.clone(),
+            keeping: self.keeping(listed),
+        }
     }
 
     fn keeping(&self, Listed { song, file }: &Listed) -> Keeping {

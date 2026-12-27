@@ -1,5 +1,6 @@
 import type { Server } from "../src/lib/server";
 import type { Found, Home, Show, Video, VideoEntry, Videos } from "../src/library";
+import { pretendDownloads } from "./downloads";
 import { PretendLibrary } from "./library";
 import { pretendUploads } from "./uploads";
 
@@ -107,6 +108,7 @@ export function fakeServer(different: Partial<Server> = {}): Server {
     restartToUpdate: async () => undefined,
     onMenu: () => () => undefined,
     uploads: pretendUploads(),
+    downloads: pretendDownloads(),
     isFullScreen: async () => full,
     setFullScreen: async (on) => void (full = on),
     ...different,

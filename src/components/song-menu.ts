@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router";
+import { useDownloads } from "../downloads";
 import { useFavorites } from "../favorites";
 import { isMac } from "../lib/platform";
 import { usePlaySongs } from "../library";
@@ -19,6 +20,7 @@ export function useSongMenu() {
   const player = usePlayer();
   const play = usePlaySongs();
   const favorites = useFavorites();
+  const downloads = useDownloads();
   const navigate = useNavigate();
 
   return (songs: ListedTrack[], onPlay: () => void, edit: SongEdits): MenuItem[] => {
@@ -42,6 +44,16 @@ export function useSongMenu() {
         onPick: () => favorites.set(ids, !loved),
       },
       { name: "Add to playlist…", keys: isMac ? "⇧⌘A" : "Ctrl+Shift+A", onPick: edit.add },
+      ...(!heard
+        ? []
+        : downloads.standing(songs) === "not here"
+          ? [{ name: "Download", onPick: () => void downloads.add(songs) }]
+          : [
+              {
+                name: songs.length > 1 ? "Remove downloads" : "Remove download",
+                onPick: () => void downloads.remove(ids),
+              },
+            ]),
       ...(edit.takeOut ? [{ name: "Remove from playlist…", keys: isMac ? "⌫" : "Del", onPick: edit.takeOut }] : []),
       ...(same("artist_id")
         ? [{ name: "Go to artist", apart: true, onPick: () => void navigate(`/artists/${first.artist_id}`) }]

@@ -14,6 +14,7 @@ import { clock } from "../player/clock";
 import { usePlayer } from "../player/player";
 import { playFrom, type ListedTrack } from "../player/queue";
 import { Cover } from "./cover";
+import { DownloadMark } from "./download";
 import { PlayIcon } from "./icons";
 import { Menu, type MenuPlace } from "./menu";
 import { useSongMenu } from "./song-menu";
@@ -44,6 +45,7 @@ export function SongTable({
   chosenFirst,
   onOrder,
   onTakeOut,
+  marks = true,
 }: {
   label: string;
   songs: Row[];
@@ -61,6 +63,8 @@ export function SongTable({
   // For a list that can be put in order, given each row's old place, and one that songs can leave.
   onOrder?(order: number[]): void;
   onTakeOut?(rows: ReadonlySet<number>): void;
+  // Whether it says which songs are on this computer. In a list of just those it says nothing.
+  marks?: boolean;
 }) {
   const player = usePlayer();
   const menuFor = useSongMenu();
@@ -220,8 +224,11 @@ export function SongTable({
             >
               <Lead song={song} number={numbered ? index + 1 : null} onPlay={() => play(index)} />
               <Cell>
-                <span data-title className={`font-medium ${narrow ? "block truncate" : ""}`}>
-                  {song.title}
+                <span className="flex items-center gap-1.5">
+                  <span data-title className="min-w-0 truncate font-medium">
+                    {song.title}
+                  </span>
+                  {marks && <DownloadMark id={song.id} />}
                 </span>
                 {narrow && <span className="block truncate text-muted">{song.artist}</span>}
               </Cell>

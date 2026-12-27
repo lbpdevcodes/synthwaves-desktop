@@ -14,3 +14,7 @@ export function length(seconds: number): string {
 
 export const songsAndLength = (songs: ListedTrack[]): string =>
   `${counted(songs.length, "song")}, ${length(songs.reduce((total, song) => total + (song.duration ?? 0), 0))}`;
+
+// "340 MB", "1.2 GB": what files take, as the system counts it.
+export const room = (bytes: number): string =>
+  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${NUMBER.format(Math.max(1, Math.round(bytes / 1e6)))} MB`;

@@ -5,6 +5,7 @@ import { Mosaic } from "../components/cover";
 import {
   AlbumsIcon,
   ArtistsIcon,
+  DownloadIcon,
   HeartIcon,
   HomeIcon,
   PlaylistsIcon,
@@ -15,6 +16,7 @@ import { isMac } from "../lib/platform";
 import { isBetween, useKept } from "../lib/preference";
 import { keysFor, type Section } from "../lib/shortcuts";
 import { useServer } from "../lib/context";
+import { useDownloads } from "../downloads";
 import { useLibrary, type ListedPlaylist } from "../library";
 import { usePins } from "./pins";
 import { UpdateOffer } from "./update-offer";
@@ -27,6 +29,7 @@ export const PLACES: { section: Section; to: string; name: string; Icon: typeof 
   { section: "artists", to: "/artists", name: "Artists", Icon: ArtistsIcon },
   { section: "albums", to: "/albums", name: "Albums", Icon: AlbumsIcon },
   { section: "videos", to: "/videos", name: "Videos", Icon: VideosIcon },
+  { section: "downloads", to: "/downloads", name: "Downloads", Icon: DownloadIcon },
 ];
 
 export function Sidebar({ onSignOut }: { onSignOut(): void }) {
@@ -34,6 +37,7 @@ export function Sidebar({ onSignOut }: { onSignOut(): void }) {
   const { data: playlists = [] } = useQuery(useLibrary().playlists);
   const pins = usePins();
   const { uploads } = useServer();
+  const { going, left } = useDownloads();
   // A playlist deleted elsewhere is simply not there.
   const pinned = pins.ids.flatMap((id) => playlists.find((playlist) => playlist.id === id) ?? []);
 
@@ -50,6 +54,7 @@ export function Sidebar({ onSignOut }: { onSignOut(): void }) {
               name={name}
               keys={keysFor(section, isMac)}
               icon={<Icon className="size-4.5" />}
+              count={section === "downloads" && going ? left.length : 0}
             />
           ))}
         </ul>
@@ -100,12 +105,26 @@ const PinPicture = ({ playlist }: { playlist: ListedPlaylist }) =>
     <Mosaic ids={playlist.cover_ids.slice(0, 1)} className="size-4.5 rounded-sm" />
   );
 
-function Entry({ to, name, icon, keys }: { to: string; name: string; icon: ReactNode; keys?: string | null }) {
+function Entry({
+  to,
+  name,
+  icon,
+  keys,
+  count = 0,
+}: {
+  to: string;
+  name: string;
+  icon: ReactNode;
+  keys?: string | null;
+  // How many are on their way there.
+  count?: number;
+}) {
   return (
     <li>
       <NavLink to={to} end={to === "/"} aria-label={name} draggable={false} className="sidebar-entry group">
         {icon}
         <span className="min-w-0 flex-1 truncate">{name}</span>
+        {count > 0 && <span className="text-xs text-muted tabular-nums group-hover:hidden">{count}</span>}
         {keys && <kbd className="hidden text-xs text-faint group-hover:inline">{keys}</kbd>}
       </NavLink>
     </li>

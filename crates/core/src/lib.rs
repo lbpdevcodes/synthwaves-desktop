@@ -17,7 +17,7 @@ mod token;
 mod uploads;
 
 pub use client::{Change, Media, Picture, Synthwaves};
-pub use downloads::{Download, Downloads, Keeping};
+pub use downloads::{Download, DownloadNews, Downloads, Keeping};
 pub use error::Error;
 pub use home::Home;
 pub use session::{Secrets, Session, SignIn};
