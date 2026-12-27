@@ -1,11 +1,15 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::Mutex;
 use url::Url;
 
 use crate::http::{Body, Http, Method, Pass, Request, Response};
 use crate::session::Kept;
+use crate::song_file::SongFile;
+use crate::storage::{Put, Storage};
 use crate::token::Issued;
 use crate::{Error, Secrets, Session, Token};
 
@@ -30,6 +34,10 @@ pub struct Picture {
     pub bytes: Vec<u8>,
 }
 
+/// A file in storage that the library doesn't have yet, by the name the server signed.
+#[derive(Clone, Debug)]
+pub(crate) struct Stored(String);
+
 /// Our own account in R2, whichever bucket. `tauri.conf.json` names it too.
 const STORAGE: &str = ".91ca54d7850d252a697743ed85f8491b.r2.cloudflarestorage.com";
 const COOKIE: &str = "session_id";
@@ -49,6 +57,24 @@ enum Address {
 struct Credentials {
     email: String,
     subsonic_password: String,
+}
+
+/// Where a file may go, once and within five minutes.
+#[derive(Deserialize)]
+struct Link {
+    signed_id: String,
+    direct_upload: DirectUpload,
+}
+
+#[derive(Deserialize)]
+struct DirectUpload {
+    url: Url,
+    headers: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct Filed {
+    created: bool,
 }
 
 #[derive(Deserialize)]
@@ -147,6 +173,50 @@ impl Synthwaves {
         Ok(serde_json::from_slice(&answer.body).unwrap_or_default())
     }
 
+    pub(crate) async fn store(
+        &self,
+        storage: &dyn Storage,
+        song: &SongFile,
+        sent: &(dyn Fn(u64) + Send + Sync),
+    ) -> Result<Stored, Error> {
+        let wanted = serde_json::json!({
+            "filename": song.name,
+            "byte_size": song.size,
+            "checksum": song.checksum,
+            "content_type": song.content_type,
+        });
+        let Link {
+            signed_id,
+            direct_upload: DirectUpload { url, headers },
+        } = self.import("direct_uploads", wanted).await?;
+        if !is_storage(&url) {
+            return Err(Error::Unreadable);
+        }
+        let put = Put {
+            url,
+            headers: headers.into_iter().collect(),
+            path: song.path.clone(),
+            size: song.size,
+        };
+        storage.put(put, sent).await?;
+        Ok(Stored(signed_id))
+    }
+
+    /// Says whether it is new. A song the library has, with its audio, stays as it is there.
+    pub(crate) async fn file(&self, song: &SongFile, Stored(signed_id): &Stored) -> Result<bool, Error> {
+        let mut details = song.details.clone();
+        details.insert("signed_blob_id".into(), signed_id.as_str().into());
+        let Filed { created } = self.import("tracks", details.into()).await?;
+        Ok(created)
+    }
+
+    /// The import's own addresses, which the page can't ask for.
+    async fn import<T: DeserializeOwned>(&self, what: &str, body: serde_json::Value) -> Result<T, Error> {
+        let to = Address::Editing(self.at(&format!("/api/import/{what}"))?);
+        let answer = self.ask_at(to, Method::Post, Body::Json(body)).await?;
+        serde_json::from_slice(&answer.body).map_err(|_| Error::Unreadable)
+    }
+
     /// Where a song or video plays from: a link to its file in storage, which
     /// works for a while without the session.
     pub async fn stream(&self, media: Media) -> Result<Url, Error> {
@@ -183,7 +253,10 @@ impl Synthwaves {
 
     /// Asks something as the person signed in.
     async fn ask(&self, method: Method, path: &str, body: Body) -> Result<Response, Error> {
-        let address = self.address(path)?;
+        self.ask_at(self.address(path)?, method, body).await
+    }
+
+    async fn ask_at(&self, address: Address, method: Method, body: Body) -> Result<Response, Error> {
         let session = self.kept.session()?.ok_or(Error::SignedOut)?;
         let answer = match address {
             Address::Library(url) => self.ask_library(method, url, session, body).await?,

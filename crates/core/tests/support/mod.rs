@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use synthwaves_core::http::{Body, Http, Method, Pass, Request, Response};
+use synthwaves_core::storage::{Put, Storage};
 use synthwaves_core::{Error, Secrets, Session, Synthwaves};
+use tokio::sync::Notify;
 use url::Url;
 
 #[derive(Default)]
@@ -102,7 +104,7 @@ impl Secrets for Store {
 pub struct World {
     pub server: Arc<Server>,
     pub store: Arc<Store>,
-    pub app: Synthwaves,
+    pub app: Arc<Synthwaves>,
 }
 
 /// The app as it opens, with this session kept from last time.
@@ -110,6 +112,44 @@ pub fn opened_with(session: Option<&str>) -> World {
     let server = Arc::new(Server::default());
     let store = Arc::new(Store(Mutex::new(session.map(Session::new))));
     let home = Url::parse("https://synthwaves.test").unwrap();
-    let app = Synthwaves::new(home, server.clone(), store.clone());
+    let app = Arc::new(Synthwaves::new(home, server.clone(), store.clone()));
     World { server, store, app }
+}
+
+/// Pretend storage. It takes a file in two halves.
+#[derive(Default)]
+pub struct Shelf {
+    puts: Mutex<Vec<Put>>,
+    silent: Mutex<bool>,
+    reached: Notify,
+}
+
+impl Shelf {
+    pub fn puts(&self) -> Vec<Put> {
+        self.puts.lock().unwrap().clone()
+    }
+
+    pub fn never_answers(&self) {
+        *self.silent.lock().unwrap() = true;
+    }
+
+    /// Waits for a file to be on its way.
+    pub async fn reached(&self) {
+        self.reached.notified().await;
+    }
+}
+
+#[async_trait]
+impl Storage for Shelf {
+    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Error> {
+        let size = put.size;
+        self.puts.lock().unwrap().push(put);
+        self.reached.notify_one();
+        if *self.silent.lock().unwrap() {
+            std::future::pending::<()>().await;
+        }
+        sent(size / 2);
+        sent(size);
+        Ok(())
+    }
 }

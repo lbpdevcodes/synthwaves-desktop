@@ -1,0 +1,235 @@
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde::Serialize;
+use tokio::sync::Notify;
+
+use crate::client::Stored;
+use crate::song_file::{SongFile, name_of};
+use crate::storage::Storage;
+use crate::{Error, Synthwaves};
+
+/// How far one file is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Progress {
+    Waiting,
+    Sending { percent: u8 },
+    Done { already_there: bool },
+    Failed { error: Error },
+}
+
+/// One file, as the page may know it: never where it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Upload {
+    pub id: u64,
+    pub name: String,
+    pub progress: Progress,
+}
+
+struct Row {
+    upload: Upload,
+    path: PathBuf,
+    /// In storage already, and not filed yet.
+    stored: Option<Stored>,
+}
+
+#[derive(Default)]
+struct Line {
+    rows: Vec<Row>,
+    last_id: u64,
+    running: bool,
+    stopped: bool,
+}
+
+type Hear = dyn Fn(&[Upload]) + Send + Sync;
+
+/// The files on their way up. They go one at a time: the server makes a song's
+/// album when it is missing, and two at once could make it twice.
+pub struct Uploads {
+    site: Arc<Synthwaves>,
+    storage: Arc<dyn Storage>,
+    line: Mutex<Line>,
+    stop: Notify,
+    hear: Box<Hear>,
+}
+
+impl Uploads {
+    /// `hear` is told every file that changed.
+    pub fn new(
+        site: Arc<Synthwaves>,
+        storage: Arc<dyn Storage>,
+        hear: impl Fn(&[Upload]) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            site,
+            storage,
+            line: Mutex::default(),
+            stop: Notify::new(),
+            hear: Box::new(hear),
+        }
+    }
+
+    pub fn all(&self) -> Vec<Upload> {
+        self.line().rows.iter().map(|row| row.upload.clone()).collect()
+    }
+
+    /// Puts files at the end of the line. `run` sends them.
+    pub fn add(&self, paths: Vec<PathBuf>) {
+        let mut line = self.line();
+        let first = line.rows.len();
+        for path in paths {
+            line.last_id += 1;
+            let upload = Upload {
+                id: line.last_id,
+                name: name_of(&path),
+                progress: Progress::Waiting,
+            };
+            line.rows.push(Row {
+                upload,
+                path,
+                stored: None,
+            });
+        }
+        line.stopped = false;
+        let new: Vec<_> = line.rows[first..].iter().map(|row| row.upload.clone()).collect();
+        drop(line);
+        (self.hear)(&new);
+    }
+
+    /// Puts what failed back in the line, and lets a stopped one go on.
+    pub fn retry(&self) {
+        let mut line = self.line();
+        line.stopped = false;
+        let mut again = Vec::new();
+        for row in &mut line.rows {
+            if matches!(row.upload.progress, Progress::Failed { .. }) {
+                row.upload.progress = Progress::Waiting;
+                again.push(row.upload.clone());
+            }
+        }
+        drop(line);
+        (self.hear)(&again);
+    }
+
+    /// The one on its way goes back to waiting.
+    pub fn stop(&self) {
+        self.line().stopped = true;
+        self.stop.notify_waiters();
+    }
+
+    /// Forgets those that are done or failed.
+    pub fn clear(&self) {
+        self.line()
+            .rows
+            .retain(|row| matches!(row.upload.progress, Progress::Waiting | Progress::Sending { .. }));
+    }
+
+    /// For when somebody signs out: the next person's library is not theirs.
+    pub fn forget(&self) {
+        self.stop();
+        self.line().rows.clear();
+    }
+
+    /// Sends what waits, and what is added meanwhile. A second call leaves it
+    /// to the first.
+    pub async fn run(&self) {
+        {
+            let mut line = self.line();
+            if line.running {
+                return;
+            }
+            line.running = true;
+        }
+        loop {
+            // Listening starts before the look at the line, so no stop falls between.
+            let stop = self.stop.notified();
+            let Some((id, path, stored)) = self.next() else {
+                return;
+            };
+            tokio::select! {
+                sent = self.send(id, path, stored) => self.finish(id, sent),
+                () = stop => self.tell(id, Progress::Waiting),
+            }
+        }
+    }
+
+    /// The next one waiting. With none, the run is over, and that is settled
+    /// under the same lock `add` takes, so nothing added is left behind.
+    fn next(&self) -> Option<(u64, PathBuf, Option<Stored>)> {
+        let mut line = self.line();
+        let waiting = match line.stopped {
+            true => None,
+            false => line.rows.iter().find(|row| row.upload.progress == Progress::Waiting),
+        };
+        let next = waiting.map(|row| (row.upload.id, row.path.clone(), row.stored.clone()));
+        line.running = next.is_some();
+        next
+    }
+
+    async fn send(&self, id: u64, path: PathBuf, stored: Option<Stored>) -> Result<bool, Error> {
+        self.tell(id, Progress::Sending { percent: 0 });
+        let song = tokio::task::spawn_blocking(move || SongFile::read(&path))
+            .await
+            .map_err(|_| Error::NotMusic)??;
+        let stored = match stored {
+            Some(stored) => stored,
+            None => {
+                let size = song.size.max(1);
+                let percent = |sent: u64| u8::try_from(sent * 100 / size).unwrap_or(100).min(100);
+                let sent = |sent| self.tell(id, Progress::Sending { percent: percent(sent) });
+                let stored = self.site.store(&*self.storage, &song, &sent).await?;
+                self.keep(id, Some(stored.clone()));
+                stored
+            }
+        };
+        self.site.file(&song, &stored).await
+    }
+
+    fn finish(&self, id: u64, sent: Result<bool, Error>) {
+        match sent {
+            Ok(created) => self.tell(
+                id,
+                Progress::Done {
+                    already_there: !created,
+                },
+            ),
+            Err(error) => {
+                match error {
+                    // It may be the stored file that was refused, so the next try starts over.
+                    Error::Refused { .. } | Error::Invalid { .. } | Error::NotFound => self.keep(id, None),
+                    Error::SignedOut => self.line().stopped = true,
+                    _ => {}
+                }
+                self.tell(id, Progress::Failed { error });
+            }
+        }
+    }
+
+    fn keep(&self, id: u64, stored: Option<Stored>) {
+        if let Some(row) = self.line().rows.iter_mut().find(|row| row.upload.id == id) {
+            row.stored = stored;
+        }
+    }
+
+    fn tell(&self, id: u64, progress: Progress) {
+        let changed = {
+            let mut line = self.line();
+            // One that was forgotten has nobody to tell.
+            let Some(row) = line.rows.iter_mut().find(|row| row.upload.id == id) else {
+                return;
+            };
+            if row.upload.progress == progress {
+                return;
+            }
+            row.upload.progress = progress;
+            row.upload.clone()
+        };
+        (self.hear)(&[changed]);
+    }
+
+    /// Nothing panics while it holds the lock, so a poisoned one is still whole.
+    fn line(&self) -> MutexGuard<'_, Line> {
+        self.line.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
