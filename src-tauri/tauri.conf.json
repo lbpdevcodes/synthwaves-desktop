@@ -34,7 +34,7 @@
   "plugins": {
     "updater": {
       "endpoints": ["https://github.com/lbpdevcodes/synthwaves-desktop/releases/latest/download/latest.json"],
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMxOURCQzJGRjk1MkI0QjIKUldTeXRGTDVMN3lkTVUzS2l2aC9CaVJSbmpxRVAyVGpEaGdnU3RuQUQ0TG5aaG1oZElDeEZ5a2EK",
       "requireSignedVersion": true
     }
   },
