@@ -28,7 +28,7 @@ const waiting = (...songs: ListedTrack[]) => as({ kind: "waiting" }, ...songs);
 const failed = (...songs: ListedTrack[]) => as({ kind: "failed", error: { kind: "not_found" } }, ...songs);
 
 // The window, with downloads worked by the test.
-function open(path: string, before: Download[] = [], different: Partial<Server> = {}) {
+function open(path: string, before: Download[] | Promise<Download[]> = [], different: Partial<Server> = {}) {
   window.location.hash = path;
   const ears = new Set<(news: DownloadNews) => void>();
   const downloads = {
@@ -210,6 +210,16 @@ describe("the Downloads page", () => {
     hears({ going: false });
     expect((await screen.findByRole("alert")).textContent).toBe("1 song couldn't be downloaded. See Downloads.");
   });
+});
+
+it("what is heard before the list has come is newer than the list", async () => {
+  let answer: (list: Download[]) => void = () => undefined;
+  const list = new Promise<Download[]>((resolve) => (answer = resolve));
+  const { hears } = open("/downloads", list);
+  await heading("Downloads");
+  hears({ downloads: kept(song(1)) });
+  await act(async () => answer([...waiting(song(1)), ...kept(song(2))]));
+  expect(titles(await table())).toEqual(["Song 1", "Song 2"]);
 });
 
 describe("with no connection", () => {

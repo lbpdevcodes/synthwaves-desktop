@@ -222,7 +222,7 @@ async fn a_song_whose_file_is_gone_is_fetched_again() {
 }
 
 #[tokio::test]
-async fn each_step_is_told_as_it_comes() {
+async fn how_far_it_is_is_told_in_steps_of_five() {
     let folder = Folder::new("told");
     let keeps = keeps(&folder);
     keeps.links(5);
@@ -239,7 +239,7 @@ async fn each_step_is_told_as_it_comes() {
         [
             Keeping::Waiting,
             Keeping::Coming { percent: 0 },
-            Keeping::Coming { percent: 47 },
+            Keeping::Coming { percent: 45 },
             Keeping::Coming { percent: 100 },
             KEPT
         ]
@@ -471,4 +471,48 @@ async fn one_that_is_removed_is_told_as_gone() {
     let heard = keeps.heard.lock().unwrap();
     let last = heard.last().unwrap();
     assert_eq!((last.downloads.len(), last.gone.as_slice()), (0, [5].as_slice()));
+}
+
+#[tokio::test]
+async fn signing_out_ends_what_is_on_its_way() {
+    let folder = Folder::new("ends");
+    let keeps = keeps(&folder);
+    *keeps.tap.silent.lock().unwrap() = true;
+    keeps.links(5);
+    keeps.links(6);
+    keeps.downloads.add(vec![song(5, None), song(6, None)]).unwrap();
+    let running = tokio::spawn({
+        let downloads = keeps.downloads.clone();
+        async move { downloads.run().await }
+    });
+    keeps.tap.reached.notified().await;
+    keeps.downloads.close();
+    // One that went on would wait here for ever.
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(1), running).await;
+    assert!(ended.is_ok());
+    assert_eq!(keeps.tap.asked.lock().unwrap().len(), 1);
+    assert_eq!(folder.files(), ["downloads.json"]);
+}
+
+#[tokio::test]
+async fn signing_in_again_fetches_though_the_last_run_has_not_ended() {
+    let folder = Folder::new("overlap");
+    let keeps = keeps(&folder);
+    *keeps.tap.silent.lock().unwrap() = true;
+    keeps.links(5);
+    keeps.downloads.add(vec![song(5, None)]).unwrap();
+    let running = tokio::spawn({
+        let downloads = keeps.downloads.clone();
+        async move { downloads.run().await }
+    });
+    keeps.tap.reached.notified().await;
+    // The old run hasn't had its turn yet when the new one starts.
+    keeps.downloads.close();
+    *keeps.tap.silent.lock().unwrap() = false;
+    keeps.links(5);
+    assert_eq!(keeps.now(), [Keeping::Waiting]);
+    keeps.downloads.run().await;
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(1), running).await;
+    assert!(ended.is_ok());
+    assert_eq!(keeps.now(), [KEPT]);
 }

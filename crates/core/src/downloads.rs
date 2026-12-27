@@ -1,13 +1,13 @@
 //! Songs kept on this computer, to hear with no connection.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use tokio::sync::Notify;
 
-use crate::shelf::{File, Listed, Shelf, Song, Sound};
+use crate::shelf::{File, Listed, Shelf, Song, Sound, discard};
 use crate::storage::Source;
 use crate::{Error, Home, Media, Picture, Synthwaves};
 
@@ -43,6 +43,8 @@ struct Line {
     failed: Vec<(i64, Error)>,
     running: bool,
     stopped: bool,
+    /// Counts the sign-outs. A run belongs to one visit, and ends with it.
+    visit: u64,
 }
 
 type Hear = dyn Fn(DownloadNews) + Send + Sync;
@@ -157,61 +159,64 @@ impl Downloads {
 
     /// Signing out: nothing more comes, and what is here stays on the disk.
     pub fn close(&self) {
-        self.stop();
         let mut line = self.line();
-        line.open = None;
-        line.failed.clear();
+        *line = Line {
+            visit: line.visit + 1,
+            ..Line::default()
+        };
+        drop(line);
+        self.stop.notify_waiters();
     }
 
     /// Fetches what waits, and what is added meanwhile. A second call leaves
     /// it to the first.
     pub async fn run(&self) {
-        if std::mem::replace(&mut self.line().running, true) {
-            return;
-        }
-        let mut running = Running(Some(self));
+        let visit = {
+            let mut line = self.line();
+            if std::mem::replace(&mut line.running, true) {
+                return;
+            }
+            line.visit
+        };
+        let mut running = Running(Some((self, visit)));
         let mut looked_for = BTreeSet::new();
         loop {
             // Listening starts before the look at the line, so no stop falls between.
             let stop = self.stop.notified();
-            self.fetch_covers(&mut looked_for).await;
-            let Some((id, to)) = self.next() else {
+            self.fetch_covers(visit, &mut looked_for).await;
+            let Some((id, to)) = self.next(visit) else {
                 break;
             };
-            tokio::select! {
-                came = self.fetch(id, to) => self.finish(id, came),
-                () = stop => self.put_back(id),
-            }
+            let came = tokio::select! {
+                came = self.fetch(id, to.clone()) => Some(came),
+                () = stop => None,
+            };
+            self.finish(visit, id, &to, came);
         }
         // Another run may have begun since the line was found empty.
         running.0 = None;
-        self.tell(&[]);
     }
 
     /// The next one waiting. With none, the run is over, and that is settled
     /// under the same lock `add` takes, so nothing added is left behind.
-    fn next(&self) -> Option<(i64, PathBuf)> {
-        let next = self.on_shelf(|line| {
+    fn next(&self, visit: u64) -> Option<(i64, PathBuf)> {
+        let next = self.on_visit(visit, |line| {
             let first = line.listed().find(|one| line.keeping(one) == Keeping::Waiting);
             let id = first.map(|one| one.song.id).filter(|_| !line.stopped);
             line.running = id.is_some();
             line.coming = id.map(|id| (id, 0));
             id.map(|id| Ok((id, line.shelf()?.coming(id)))).transpose()
         });
-        let next = next.unwrap_or_else(|_| {
-            self.line().running = false;
-            None
-        });
-        if let Some((id, _)) = next {
-            self.tell(&[id]);
-        }
+        let next = next.ok()?;
+        self.tell(next.as_ref().map(|(id, _)| *id).as_slice());
         next
     }
 
     async fn fetch(&self, id: i64, to: PathBuf) -> Result<File, Error> {
         let link = self.site.stream(Media::Song(id)).await?;
         let came = |came: u64, all: Option<u64>| {
-            let percent = came * 100 / all.unwrap_or(0).max(came).max(1);
+            // In steps, since the page draws each one.
+            let percent = came * 20 / all.unwrap_or(0).max(came).max(1) * 5;
             // How much there is isn't always told, and then nothing is known until the end.
             if all.is_some() {
                 self.came(id, u8::try_from(percent).unwrap_or(100));
@@ -234,40 +239,39 @@ impl Downloads {
         }
     }
 
-    fn finish(&self, id: i64, came: Result<File, Error>) {
-        // Signed out meanwhile: there is nobody to tell, and the next opening clears up.
-        let _ = self.change(|line| {
+    /// Takes in what came of one, or puts it back when it was stopped.
+    fn finish(&self, visit: u64, id: i64, to: &Path, came: Option<Result<File, Error>>) {
+        let settled = self.on_visit(visit, |line| {
             line.coming = None;
-            let kept = came.and_then(|file| line.shelf()?.keep(id, file));
-            if let Err(error) = kept {
-                let shelf = line.shelf()?;
-                crate::shelf::discard(&shelf.coming(id));
+            let Some(came) = came else {
+                discard(to);
+                return Ok(());
+            };
+            if let Err(error) = came.and_then(|file| line.shelf()?.keep(id, file)) {
+                discard(to);
                 // The rest would fail alike.
                 line.stopped |= matches!(error, Error::Offline | Error::SignedOut | Error::NoRoom);
                 line.failed.push((id, error));
             }
-            Ok(vec![id])
+            Ok(())
         });
-    }
-
-    fn put_back(&self, id: i64) {
-        let _ = self.change(|line| {
-            line.coming = None;
-            crate::shelf::discard(&line.shelf()?.coming(id));
-            Ok(vec![id])
-        });
+        match settled {
+            Ok(()) => self.tell(&[id]),
+            // Signed out meanwhile, and there is nobody to tell.
+            Err(_) => discard(to),
+        }
     }
 
     /// Best effort: a song without its picture is still a song, and it is
     /// asked for again at the next run.
-    async fn fetch_covers(&self, looked_for: &mut BTreeSet<i64>) {
-        let missing = self.on_shelf(|line| Ok(line.shelf()?.missing_covers()));
+    async fn fetch_covers(&self, visit: u64, looked_for: &mut BTreeSet<i64>) {
+        let missing = self.on_visit(visit, |line| Ok(line.shelf()?.missing_covers()));
         for id in missing.unwrap_or_default() {
             if !looked_for.insert(id) {
                 continue;
             }
             if let Ok(cover) = self.site.cover(id).await {
-                let _ = self.on_shelf(|line| line.shelf()?.keep_cover(id, &cover));
+                let _ = self.on_visit(visit, |line| line.shelf()?.keep_cover(id, &cover));
             }
         }
     }
@@ -295,6 +299,15 @@ impl Downloads {
             }
         };
         (self.hear)(news);
+    }
+
+    /// The same for a run, as long as nobody signed out since it began.
+    fn on_visit<T>(&self, visit: u64, act: impl FnOnce(&mut Line) -> Result<T, Error>) -> Result<T, Error> {
+        let mut line = self.line();
+        if line.visit != visit {
+            return Err(Error::SignedOut);
+        }
+        act(&mut line)
     }
 
     /// Works on the shelf of the server signed in to, opening it if it isn't.
@@ -351,14 +364,17 @@ impl Line {
 }
 
 /// Says the run is over when its task is dropped halfway.
-struct Running<'a>(Option<&'a Downloads>);
+struct Running<'a>(Option<(&'a Downloads, u64)>);
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
-        if let Some(downloads) = self.0 {
-            let mut line = downloads.line();
-            line.running = false;
-            line.coming = None;
+        if let Some((downloads, visit)) = self.0 {
+            // Signed out meanwhile, it is over already.
+            let _ = downloads.on_visit(visit, |line| {
+                line.running = false;
+                line.coming = None;
+                Ok(())
+            });
         }
     }
 }
