@@ -30,6 +30,8 @@ const newClient = (leave: Leave) =>
       queries: {
         // The app's own word on being offline, not the web view's guess.
         networkMode: "always",
+        // Which would otherwise leave a page that failed as it is.
+        refetchOnReconnect: true,
         retry: false,
         staleTime: 5 * 60_000,
         gcTime: 60 * 60_000,

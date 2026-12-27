@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { TextButton } from "../components/buttons";
-import { PlusIcon } from "../components/icons";
+import { PlusIcon, UploadIcon } from "../components/icons";
 import { Loaded, Note, PageTitle, Shelf } from "../components/page";
 import { SongTable } from "../components/song-table";
 import { AlbumTiles, ArtistTiles, FolderTiles, PlaylistTiles, VideoTiles } from "../components/tiles";
 import { useDownloads } from "../downloads";
 import { useNewPlaylist } from "../editing/playlist-dialogs";
 import { pageNumber } from "../frame/places";
+import { useServer } from "../lib/context";
 import { isOffline } from "../lib/trouble";
 import { useLibrary } from "../library";
 import { mostPlayedFirst, newestFirst, recentlyPlayedFirst } from "../orders";
@@ -21,6 +22,19 @@ function useOfflineStart(error: unknown) {
   useEffect(() => {
     if (lost && pageNumber() === 0) void navigate("/downloads", { replace: true });
   }, [lost, navigate]);
+}
+
+// For somebody whose library is still empty.
+function NoMusic({ children }: { children: ReactNode }) {
+  const { uploads } = useServer();
+  return (
+    <>
+      <Note>{children}</Note>
+      <TextButton onClick={() => void uploads.choose("files")}>
+        <UploadIcon className="size-4" /> Upload music…
+      </TextButton>
+    </>
+  );
 }
 
 export function HomePage() {
@@ -40,7 +54,7 @@ export function HomePage() {
       <Loaded query={home} what="what you played">
         {({ recent_songs, top_songs, continuing }) =>
           recent_songs.length + continuing.length === 0 ? (
-            <Note>Songs you play show up here.</Note>
+            <NoMusic>Songs you play show up here.</NoMusic>
           ) : (
             <>
               {recent_songs.length > 0 && (
@@ -92,7 +106,13 @@ export function ArtistsPage() {
     <>
       <PageTitle>Artists</PageTitle>
       <Loaded query={artists} what="your artists">
-        {(all) => (all.length ? <ArtistTiles items={mostPlayedFirst(all)} main /> : <Note>No artists yet.</Note>)}
+        {(all) =>
+          all.length ? (
+            <ArtistTiles items={mostPlayedFirst(all)} main />
+          ) : (
+            <NoMusic>No artists yet. They come with the music you upload.</NoMusic>
+          )
+        }
       </Loaded>
     </>
   );
@@ -104,7 +124,13 @@ export function AlbumsPage() {
     <>
       <PageTitle>Albums</PageTitle>
       <Loaded query={albums} what="your albums">
-        {(all) => (all.length ? <AlbumTiles items={newestFirst(all)} main /> : <Note>No albums yet.</Note>)}
+        {(all) =>
+          all.length ? (
+            <AlbumTiles items={newestFirst(all)} main />
+          ) : (
+            <NoMusic>No albums yet. They come with the music you upload.</NoMusic>
+          )
+        }
       </Loaded>
     </>
   );
@@ -118,7 +144,7 @@ export function VideosPage() {
       <Loaded query={videos} what="your videos">
         {({ continuing, folders, movies }) =>
           folders.length + movies.length === 0 ? (
-            <Note>No videos yet.</Note>
+            <Note>No videos yet. They are added with the server's own import_video command.</Note>
           ) : (
             <>
               {continuing.length > 0 && (
