@@ -37,6 +37,13 @@ function NoMusic({ children }: { children: ReactNode }) {
   );
 }
 
+// Nothing played yet, which may be because there is nothing to play.
+function NoPlays() {
+  const albums = useQuery(useLibrary().albums);
+  const words = "Songs you play show up here.";
+  return albums.data?.length === 0 ? <NoMusic>{words}</NoMusic> : <Note>{words}</Note>;
+}
+
 export function HomePage() {
   const library = useLibrary();
   const home = useQuery(library.home);
@@ -54,7 +61,7 @@ export function HomePage() {
       <Loaded query={home} what="what you played">
         {({ recent_songs, top_songs, continuing }) =>
           recent_songs.length + continuing.length === 0 ? (
-            <NoMusic>Songs you play show up here.</NoMusic>
+            <NoPlays />
           ) : (
             <>
               {recent_songs.length > 0 && (
