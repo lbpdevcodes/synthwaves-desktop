@@ -11,6 +11,7 @@ use tauri::ipc::{InvokeBody, Request};
 
 use crate::Site;
 use crate::covers::Shown;
+use crate::downloads::Kept;
 
 type App<'a> = State<'a, Site>;
 
@@ -40,19 +41,28 @@ pub async fn signed_in(app: App<'_>) -> Result<Option<String>, Error> {
 pub async fn sign_in(
     app: App<'_>,
     uploads: State<'_, Arc<Uploads>>,
+    downloads: State<'_, Kept>,
     server: String,
     email: String,
     password: String,
 ) -> Result<String, Error> {
     // The last sign-in can have ended by itself, with files still in line.
     uploads.forget();
+    downloads.close();
     let home = app.sign_in(&server, &email, &password).await?;
     Ok(home.to_string())
 }
 
+/// What was downloaded stays on this computer.
 #[tauri::command]
-pub async fn sign_out(app: App<'_>, shown: State<'_, Shown>, uploads: State<'_, Arc<Uploads>>) -> Result<(), Error> {
+pub async fn sign_out(
+    app: App<'_>,
+    shown: State<'_, Shown>,
+    uploads: State<'_, Arc<Uploads>>,
+    downloads: State<'_, Kept>,
+) -> Result<(), Error> {
     uploads.forget();
+    downloads.close();
     shown.clear();
     app.sign_out().await
 }

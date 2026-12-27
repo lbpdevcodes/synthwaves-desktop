@@ -35,6 +35,8 @@ pub enum Error {
     FileLocked,
     /// A file with no music in it that this app can read.
     NotMusic,
+    /// A download that couldn't be written: the disk is full, or may not be written to.
+    NoRoom,
     /// The system's password store said no.
     PasswordStore,
 }
