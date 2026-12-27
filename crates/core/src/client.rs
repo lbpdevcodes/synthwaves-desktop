@@ -7,7 +7,7 @@ use url::Url;
 use crate::http::{Body, Http, Method, Pass, Request, Response};
 use crate::session::Kept;
 use crate::token::Issued;
-use crate::{Error, Secrets, Session, Token};
+use crate::{Error, Home, Secrets, Session, SignIn, Token};
 
 /// A write to the library.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,8 +30,10 @@ pub struct Picture {
     pub bytes: Vec<u8>,
 }
 
-/// Our own account in R2, whichever bucket. `tauri.conf.json` names it too.
-const STORAGE: &str = ".91ca54d7850d252a697743ed85f8491b.r2.cloudflarestorage.com";
+/// R2, whoever's account and whichever bucket: each server has its own.
+const STORAGE: &str = ".r2.cloudflarestorage.com";
+/// What a synthwaves server calls itself, whatever its address.
+const KIND: &str = "synthwaves.fm";
 const COOKIE: &str = "session_id";
 /// What the page may edit. The rest of `/api/v1` hands out secrets.
 const EDITABLE: [&str; 5] = ["albums", "artists", "playlists", "taggings", "tracks"];
@@ -56,35 +58,51 @@ struct Minted {
     token: Token,
 }
 
-/// synthwaves.fm, as the person signed in on this computer.
+/// What a server says it is to anybody who asks.
+#[derive(Deserialize)]
+struct Ping {
+    #[serde(rename = "subsonic-response")]
+    response: Named,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+/// A synthwaves server, as the person signed in on this computer.
 pub struct Synthwaves {
-    home: Url,
     http: Arc<dyn Http>,
     kept: Kept,
     issued: Mutex<Option<Issued>>,
 }
 
 impl Synthwaves {
-    pub fn new(home: Url, http: Arc<dyn Http>, secrets: Arc<dyn Secrets>) -> Self {
+    pub fn new(http: Arc<dyn Http>, secrets: Arc<dyn Secrets>) -> Self {
         Self {
-            home,
             http,
             kept: Kept::new(secrets),
             issued: Mutex::new(None),
         }
     }
 
-    pub fn signed_in(&self) -> Result<bool, Error> {
-        Ok(self.kept.session()?.is_some())
+    /// The server the person is signed in to, if any.
+    pub fn signed_in(&self) -> Result<Option<Home>, Error> {
+        Ok(self.kept.sign_in()?.map(|SignIn { home, .. }| home))
     }
 
-    pub async fn sign_in(&self, email: &str, password: &str) -> Result<(), Error> {
+    /// Signs in to the server at this address, as somebody typed it, and gives
+    /// back which one that is.
+    pub async fn sign_in(&self, server: &str, email: &str, password: &str) -> Result<Home, Error> {
+        let home: Home = server.parse()?;
+        self.check(&home).await?;
         let form = Body::Form(vec![
             ("email_address", email.to_owned()),
             ("password", password.to_owned()),
         ]);
         let answer = self
-            .send(Method::Post, self.at("/session")?, Pass::Nobody, form)
+            .send(Method::Post, home.at("/session")?, Pass::Nobody, form)
             .await?;
         match answer.status {
             200..=399 => {}
@@ -93,21 +111,40 @@ impl Synthwaves {
             status => return Err(Error::Refused { status }),
         }
         let session = answer.cookie(COOKIE).map(Session::new).ok_or(Error::Unreadable)?;
-        self.kept.keep(session)
+        self.kept.keep(SignIn::new(home.clone(), session))?;
+        Ok(home)
+    }
+
+    /// Whether a synthwaves server answers there, asked before a password is
+    /// sent. A redirect isn't followed, so the address has to be its own.
+    async fn check(&self, home: &Home) -> Result<(), Error> {
+        let at = home.at("/rest/ping.view?f=json")?;
+        let answer = self.send(Method::Get, at, Pass::Nobody, Body::Empty).await?;
+        match answer.status {
+            200 => {}
+            status @ 500.. => return Err(Error::Refused { status }),
+            _ => return Err(Error::NotAServer),
+        }
+        let ping: Ping = serde_json::from_slice(&answer.body).map_err(|_| Error::NotAServer)?;
+        if ping.response.kind == KIND {
+            Ok(())
+        } else {
+            Err(Error::NotAServer)
+        }
     }
 
     /// Signs out here whatever happens. An error says the server may still
     /// know the session.
     pub async fn sign_out(&self) -> Result<(), Error> {
-        let Some(session) = self.kept.session()? else {
+        let Some(sign_in) = self.kept.sign_in()? else {
             return Ok(());
         };
-        self.kept.forget(&session)?;
+        self.kept.forget(&sign_in)?;
         let answer = self
             .send(
                 Method::Delete,
-                self.at("/session")?,
-                Pass::Session(session),
+                sign_in.home.at("/session")?,
+                Pass::Session(sign_in.session),
                 Body::Empty,
             )
             .await?;
@@ -154,11 +191,12 @@ impl Synthwaves {
             Media::Song(id) => format!("/web/tracks/{id}/audio"),
             Media::Video(id) => format!("/web/videos/{id}/file"),
         };
-        let answer = self.ask(Method::Get, &path, Body::Empty).await?;
+        let sign_in = self.sign_in_kept()?;
+        let answer = self.ask_as(&sign_in, Method::Get, &path, Body::Empty).await?;
         answer
             .header("location")
             .and_then(|place| Url::parse(place).ok())
-            .filter(is_storage)
+            .filter(|place| is_storage(place) || sign_in.home.has(place))
             .ok_or(Error::Unreadable)
     }
 
@@ -181,13 +219,19 @@ impl Synthwaves {
         String::from_utf8(answer.body).map_err(|_| Error::Unreadable)
     }
 
+    fn sign_in_kept(&self) -> Result<SignIn, Error> {
+        self.kept.sign_in()?.ok_or(Error::SignedOut)
+    }
+
     /// Asks something as the person signed in.
     async fn ask(&self, method: Method, path: &str, body: Body) -> Result<Response, Error> {
-        let address = self.address(path)?;
-        let session = self.kept.session()?.ok_or(Error::SignedOut)?;
-        let answer = match address {
-            Address::Library(url) => self.ask_library(method, url, session, body).await?,
-            Address::Editing(url) => self.ask_to_edit(method, url, &session, body).await?,
+        self.ask_as(&self.sign_in_kept()?, method, path, body).await
+    }
+
+    async fn ask_as(&self, sign_in: &SignIn, method: Method, path: &str, body: Body) -> Result<Response, Error> {
+        let answer = match address(&sign_in.home, path)? {
+            Address::Library(url) => self.ask_library(method, url, sign_in, body).await?,
+            Address::Editing(url) => self.ask_to_edit(method, url, sign_in, body).await?,
         };
         match answer.status {
             200..=399 => Ok(answer),
@@ -197,10 +241,11 @@ impl Synthwaves {
         }
     }
 
-    async fn ask_library(&self, method: Method, url: Url, session: Session, body: Body) -> Result<Response, Error> {
-        let answer = self.send(method, url, Pass::Session(session.clone()), body).await?;
+    async fn ask_library(&self, method: Method, url: Url, sign_in: &SignIn, body: Body) -> Result<Response, Error> {
+        let pass = Pass::Session(sign_in.session.clone());
+        let answer = self.send(method, url, pass, body).await?;
         if answer.status == 401 {
-            self.kept.forget(&session)?;
+            self.kept.forget(sign_in)?;
             return Err(Error::SignedOut);
         }
         Ok(answer)
@@ -208,47 +253,47 @@ impl Synthwaves {
 
     /// A 401 here says the token ran out, not the sign-in, so it is asked once
     /// more with a new one.
-    async fn ask_to_edit(&self, method: Method, url: Url, session: &Session, body: Body) -> Result<Response, Error> {
-        let token = self.token(session, None).await?;
+    async fn ask_to_edit(&self, method: Method, url: Url, sign_in: &SignIn, body: Body) -> Result<Response, Error> {
+        let token = self.token(sign_in, None).await?;
         let answer = self
             .send(method, url.clone(), Pass::Token(token.clone()), body.clone())
             .await?;
         if answer.status != 401 {
             return Ok(answer);
         }
-        let token = self.token(session, Some(&token)).await?;
+        let token = self.token(sign_in, Some(&token)).await?;
         self.send(method, url, Pass::Token(token), body).await
     }
 
-    /// The token this session has, or a new one. The lock is held while one is
+    /// The token this sign-in has, or a new one. The lock is held while one is
     /// made, so edits at once share it: the server makes ten in three minutes.
-    async fn token(&self, session: &Session, refused: Option<&Token>) -> Result<Token, Error> {
+    async fn token(&self, sign_in: &SignIn, refused: Option<&Token>) -> Result<Token, Error> {
         let mut issued = self.issued.lock().await;
         if let Some(Issued { to, token }) = &*issued
-            && to == session
+            && to == sign_in
             && Some(token) != refused
         {
             return Ok(token.clone());
         }
         *issued = None;
-        let token = self.mint(session).await?;
+        let token = self.mint(sign_in).await?;
         *issued = Some(Issued {
-            to: session.clone(),
+            to: sign_in.clone(),
             token: token.clone(),
         });
         Ok(token)
     }
 
-    async fn mint(&self, session: &Session) -> Result<Token, Error> {
-        let at = self.at("/api/v1/native/credentials")?;
+    async fn mint(&self, sign_in: &SignIn) -> Result<Token, Error> {
+        let at = sign_in.home.at("/api/v1/native/credentials")?;
         let answer = self
-            .send(Method::Get, at, Pass::Session(session.clone()), Body::Empty)
+            .send(Method::Get, at, Pass::Session(sign_in.session.clone()), Body::Empty)
             .await?;
         let known: Credentials = match answer.status {
             200 => serde_json::from_slice(&answer.body).map_err(|_| Error::Unreadable)?,
             // Sent to the login page: the server no longer knows the session.
             302 | 401 => {
-                self.kept.forget(session)?;
+                self.kept.forget(sign_in)?;
                 return Err(Error::SignedOut);
             }
             status => return Err(Error::Refused { status }),
@@ -257,7 +302,7 @@ impl Synthwaves {
             "email": known.email,
             "subsonic_password": known.subsonic_password,
         }));
-        let at = self.at("/api/v1/auth/native_token")?;
+        let at = sign_in.home.at("/api/v1/auth/native_token")?;
         let answer = self.send(Method::Post, at, Pass::Nobody, body).await?;
         match answer.status {
             200 => serde_json::from_slice(&answer.body)
@@ -278,22 +323,18 @@ impl Synthwaves {
             })
             .await
     }
+}
 
-    /// The session and the token go only here, so the address is checked after
-    /// it is joined, when dots and other hosts have shown themselves.
-    fn address(&self, path: &str) -> Result<Address, Error> {
-        let url = self.at(path)?;
-        let ours = path.starts_with('/') && url.origin() == self.home.origin();
-        let parts: Vec<_> = url.path().split('/').skip(1).collect();
-        match parts[..] {
-            ["web", _, ..] if ours => Ok(Address::Library(url)),
-            ["api", "v1", what, ..] if ours && EDITABLE.contains(&what) => Ok(Address::Editing(url)),
-            _ => Err(Error::NotTheLibrary),
-        }
-    }
-
-    fn at(&self, path: &str) -> Result<Url, Error> {
-        self.home.join(path).map_err(|_| Error::NotTheLibrary)
+/// The session and the token go only here, so the address is checked after it
+/// is joined, when dots and other hosts have shown themselves.
+fn address(home: &Home, path: &str) -> Result<Address, Error> {
+    let url = home.at(path)?;
+    let ours = path.starts_with('/') && home.has(&url);
+    let parts: Vec<_> = url.path().split('/').skip(1).collect();
+    match parts[..] {
+        ["web", _, ..] if ours => Ok(Address::Library(url)),
+        ["api", "v1", what, ..] if ours && EDITABLE.contains(&what) => Ok(Address::Editing(url)),
+        _ => Err(Error::NotTheLibrary),
     }
 }
 

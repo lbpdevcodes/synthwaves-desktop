@@ -14,9 +14,6 @@ use std::sync::Arc;
 use synthwaves_core::Synthwaves;
 use synthwaves_core::http::Network;
 use tauri::Manager;
-use url::Url;
-
-const HOME: &str = "https://synthwaves.fm";
 
 fn main() {
     tauri::Builder::default()
@@ -30,13 +27,8 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
         .setup(|app| {
-            let home = Url::parse(HOME)?;
             let network = Arc::new(Network::new()?);
-            app.manage(Synthwaves::new(
-                home,
-                network,
-                Arc::new(secrets::SystemSecrets::default()),
-            ));
+            app.manage(Synthwaves::new(network, Arc::new(secrets::SystemSecrets::default())));
             app.manage(covers::Shown::default());
             menu::install(app)?;
             Ok(())

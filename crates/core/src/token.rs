@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use crate::Session;
+use crate::SignIn;
 
 /// What the editing routes ask for. The server makes one that lasts an hour.
 /// Like a session, it cannot be printed by accident.
@@ -26,8 +26,8 @@ impl fmt::Debug for Token {
     }
 }
 
-/// The token in use and the session it was made for. Never written down.
+/// The token in use and the sign-in it was made for. Never written down.
 pub(crate) struct Issued {
-    pub(crate) to: Session,
+    pub(crate) to: SignIn,
     pub(crate) token: Token,
 }

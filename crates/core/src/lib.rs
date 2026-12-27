@@ -5,11 +5,13 @@
 
 mod client;
 mod error;
+mod home;
 pub mod http;
 mod session;
 mod token;
 
 pub use client::{Change, Media, Picture, Synthwaves};
 pub use error::Error;
-pub use session::{Secrets, Session};
+pub use home::Home;
+pub use session::{Secrets, Session, SignIn};
 pub use token::Token;

@@ -53,16 +53,86 @@ Object.defineProperty(HTMLTrackElement.prototype, "track", { value: { mode: "dis
 
 describe("signing in", () => {
   it("opens the library with the right password", async () => {
-    const signIn = vi.fn(async () => undefined);
-    open({ signedIn: async () => false, signIn });
+    const signIn = vi.fn(async () => "https://music.example.com");
+    open({ signedIn: async () => null, signIn });
+    await userEvent.type(await screen.findByLabelText("Server"), "music.example.com");
     await userEvent.type(await screen.findByLabelText("Email address"), "ann@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "neon{Enter}");
-    expect(signIn).toHaveBeenCalledWith("ann@example.com", "neon");
+    expect(signIn).toHaveBeenCalledWith("music.example.com", "ann@example.com", "neon");
     expect(await screen.findByRole("navigation", { name: "Library" })).toBeTruthy();
   });
 
+  // Signs in on the page as it is, with the server named only if it isn't filled in already.
+  const signInTo = async (server?: string) => {
+    const field = await screen.findByLabelText("Server");
+    if (server) {
+      await userEvent.clear(field);
+      await userEvent.type(field, server);
+    }
+    await userEvent.type(screen.getByLabelText("Email address"), "ann@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "neon{Enter}");
+    await screen.findByRole("navigation", { name: "Library" });
+  };
+  const server = () => screen.findByLabelText<HTMLInputElement>("Server");
+
+  it("asks a new computer for its server, and offers the last one after that", async () => {
+    open({ signedIn: async () => null });
+    expect((await server()).value).toBe("");
+    await signInTo("music.example.com");
+    cleanup();
+    open({ signedIn: async () => null });
+    expect((await server()).value).toBe("https://music.example.com");
+  });
+
+  it("offers the server of a sign-in from before servers were asked for", async () => {
+    open({ signedIn: async () => "https://synthwaves.fm" });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await server()).value).toBe("https://synthwaves.fm");
+  });
+
+  it("takes nothing of one server's library to another", async () => {
+    localStorage.setItem("synthwaves.server", "https://one.example.com");
+    localStorage.setItem("synthwaves.queue", "{}");
+    localStorage.setItem("synthwaves.pins", "[1]");
+    localStorage.setItem("synthwaves.volume", "0.5");
+    window.location.hash = "/albums/1";
+    open({ signedIn: async () => null });
+    await signInTo("other.example.com");
+    expect(localStorage.getItem("synthwaves.queue")).toBeNull();
+    expect(localStorage.getItem("synthwaves.pins")).toBeNull();
+    expect(localStorage.getItem("synthwaves.volume")).toBe("0.5");
+    expect(window.location.hash).not.toContain("albums");
+  });
+
+  it("keeps the pinned playlists when the server is the same", async () => {
+    localStorage.setItem("synthwaves.server", "https://music.example.com");
+    localStorage.setItem("synthwaves.pins", "[1]");
+    open({ signedIn: async () => null });
+    await signInTo();
+    expect(localStorage.getItem("synthwaves.pins")).toBe("[1]");
+  });
+
+  it("keeps the pinned playlists of somebody who stays signed in", async () => {
+    localStorage.setItem("synthwaves.pins", "[1]");
+    open({ signedIn: async () => "https://synthwaves.fm" });
+    await screen.findByRole("navigation", { name: "Library" });
+    expect(localStorage.getItem("synthwaves.pins")).toBe("[1]");
+  });
+
+  it.each([
+    ["not_an_address", "music.example.com"],
+    ["not_a_server", "no synthwaves server"],
+  ])("says what is wrong with the server: %s", async (kind, words) => {
+    localStorage.setItem("synthwaves.server", "https://music.example.com");
+    open({ signedIn: async () => null, signIn: () => Promise.reject({ kind }) });
+    await userEvent.type(await screen.findByLabelText("Email address"), "ann@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "neon{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain(words);
+  });
+
   it("says what was wrong and keeps the email address", async () => {
-    open({ signedIn: async () => false, signIn: () => Promise.reject({ kind: "wrong_password" }) });
+    open({ signedIn: async () => null, signIn: () => Promise.reject({ kind: "wrong_password" }) });
+    await userEvent.type(await screen.findByLabelText("Server"), "music.example.com");
     await userEvent.type(await screen.findByLabelText("Email address"), "ann@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "no{Enter}");
     expect((await screen.findByRole("alert")).textContent).toContain("don't match");
