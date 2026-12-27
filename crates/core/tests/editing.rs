@@ -1,7 +1,7 @@
 mod support;
 
 use serde_json::json;
-use support::{World, opened_with};
+use support::{World, entry, opened_with};
 use synthwaves_core::http::Method;
 use synthwaves_core::{Change, Error};
 
@@ -75,7 +75,7 @@ async fn a_token_that_ran_out_is_renewed_once_and_the_session_stays() {
         world.app.change(rename(), "/api/v1/playlists/3").await,
         Err(Error::Refused { status: 401 })
     );
-    assert_eq!(world.store.kept().as_deref(), Some("42.sig"));
+    assert_eq!(world.store.kept(), Some(entry("https://synthwaves.test", "42.sig")));
 }
 
 #[tokio::test]
@@ -107,8 +107,9 @@ async fn the_next_person_gets_their_own_token() {
     mints(&world, "t1");
     world.server.answers(200, &[], "{}");
     world.app.read("/api/v1/tracks/1").await.unwrap();
+    world.server.is_synthwaves();
     world.server.answers(303, &[("set-cookie", "session_id=43.sig")], "");
-    world.app.sign_in("d@e.f", "pw").await.unwrap();
+    world.app.sign_in("synthwaves.test", "d@e.f", "pw").await.unwrap();
     mints(&world, "t2");
     world.server.answers(200, &[], "{}");
     world.app.read("/api/v1/tracks/1").await.unwrap();

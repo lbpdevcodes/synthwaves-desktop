@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-uploads"
+description = "Enables the choose_uploads command without any pre-configured scope."
+commands.allow = ["choose_uploads"]
+
+[[permission]]
+identifier = "deny-choose-uploads"
+description = "Denies the choose_uploads command without any pre-configured scope."
+commands.deny = ["choose_uploads"]

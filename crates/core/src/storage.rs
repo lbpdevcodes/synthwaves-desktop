@@ -1,0 +1,97 @@
+//! Where files are kept. A file goes there straight from the disk, by a link the
+//! server signs, and with nothing that says who sends it.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::stream;
+use tokio::fs::File;
+use tokio::io::AsyncReadExt;
+use tokio::sync::watch;
+use tokio::time::timeout;
+use url::Url;
+
+use crate::Error;
+
+/// One file and where it goes.
+#[derive(Clone, Debug)]
+pub struct Put {
+    pub url: Url,
+    /// Signed with the link, so they go as they are.
+    pub headers: Vec<(String, String)>,
+    pub path: PathBuf,
+    pub size: u64,
+}
+
+#[async_trait]
+pub trait Storage: Send + Sync {
+    /// Says how many bytes have gone, as they go.
+    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Error>;
+}
+
+/// A long file may take an hour. Only this long without a byte moving, or
+/// without an answer once they all have, is a dead line.
+const SILENCE: Duration = Duration::from_secs(120);
+const PIECE: u64 = 1 << 16;
+
+/// The real storage.
+pub struct Bucket(reqwest::Client);
+
+impl Bucket {
+    pub fn new() -> Result<Self, Error> {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(15))
+            .build()
+            .map(Self)
+            .map_err(|_| Error::Unreadable)
+    }
+}
+
+#[async_trait]
+impl Storage for Bucket {
+    async fn put(&self, put: Put, sent: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Error> {
+        let file = File::open(&put.path).await.map_err(|_| Error::FileGone)?;
+        let (tell, mut told) = watch::channel(0);
+        // The length is part of what was signed, so the file never goes in chunks.
+        let mut call = self.0.put(put.url).header("content-length", put.size);
+        for (name, value) in put.headers {
+            call = call.header(name, value);
+        }
+        let mut answer = std::pin::pin!(call.body(pieces(file, put.size, tell)).send());
+        let mut all_gone = false;
+        let answer = loop {
+            tokio::select! {
+                answer = &mut answer => break answer.map_err(|_| Error::Offline)?,
+                moved = timeout(SILENCE, told.changed()), if !all_gone => match moved {
+                    Ok(Ok(())) => sent(*told.borrow_and_update()),
+                    Ok(Err(_)) => all_gone = true,
+                    Err(_) => return Err(Error::Offline),
+                },
+                () = tokio::time::sleep(SILENCE), if all_gone => return Err(Error::Offline),
+            }
+        };
+        match answer.status().as_u16() {
+            200..=299 => {
+                sent(put.size);
+                Ok(())
+            }
+            status => Err(Error::Refused { status }),
+        }
+    }
+}
+
+fn pieces(file: File, size: u64, tell: watch::Sender<u64>) -> reqwest::Body {
+    let start = (file.take(size), 0, tell);
+    reqwest::Body::wrap_stream(stream::try_unfold(start, |(mut file, gone, tell)| async move {
+        let mut piece = Vec::new();
+        let read = (&mut file).take(PIECE).read_to_end(&mut piece).await? as u64;
+        if read == 0 {
+            return Ok::<_, std::io::Error>(None);
+        }
+        // Nobody listening means the upload was stopped.
+        let _ = tell.send(gone + read);
+        Ok(Some((piece, (file, gone + read, tell))))
+    }))
+}

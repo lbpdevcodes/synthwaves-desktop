@@ -185,3 +185,6 @@ export function usePlayFromTile() {
     album: (id: number) => start(client.fetchQuery(library.album(id)).then(({ songs }) => songs)),
   };
 }
+
+// What the other queries' first key is not: every list that shows music may hold what was edited or added.
+export const WITHOUT_MUSIC: unknown[] = ["videos", "show", "video"];

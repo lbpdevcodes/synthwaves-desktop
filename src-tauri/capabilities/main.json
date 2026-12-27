@@ -19,6 +19,11 @@
     "allow-signed-in",
     "allow-stream",
     "allow-subtitles",
-    "allow-update"
+    "allow-update",
+    "allow-choose-uploads",
+    "allow-clear-uploads",
+    "allow-stop-uploads",
+    "allow-upload-again",
+    "allow-uploads"
   ]
 }

@@ -11,6 +11,11 @@ const COMMANDS: &[&str] = &[
     "stream",
     "subtitles",
     "update",
+    "choose_uploads",
+    "clear_uploads",
+    "stop_uploads",
+    "upload_again",
+    "uploads",
 ];
 
 fn main() {

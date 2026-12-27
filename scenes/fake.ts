@@ -1,6 +1,7 @@
 import type { Server } from "../src/lib/server";
 import type { Found, Home, Show, Video, VideoEntry, Videos } from "../src/library";
 import { PretendLibrary } from "./library";
+import { pretendUploads } from "./uploads";
 
 const film: VideoEntry = {
   id: 7,
@@ -84,13 +85,13 @@ function answer(library: PretendLibrary, path: string): unknown {
 
 // A pretend server, with whatever a scene or test wants to be different.
 export function fakeServer(different: Partial<Server> = {}): Server {
-  let signedIn = true;
+  let signedIn: string | null = "https://music.example.com";
   let full = false;
   const library = new PretendLibrary();
   return {
     signedIn: async () => signedIn,
-    signIn: async () => void (signedIn = true),
-    signOut: async () => void (signedIn = false),
+    signIn: async (server) => (signedIn = server.includes("://") ? server : `https://${server}`),
+    signOut: async () => void (signedIn = null),
     read: async <T>(path: string) => {
       const found = answer(library, path);
       if (found === undefined) throw { kind: "not_found" };
@@ -105,6 +106,7 @@ export function fakeServer(different: Partial<Server> = {}): Server {
     update: async () => null,
     restartToUpdate: async () => undefined,
     onMenu: () => () => undefined,
+    uploads: pretendUploads(),
     isFullScreen: async () => full,
     setFullScreen: async (on) => void (full = on),
     ...different,

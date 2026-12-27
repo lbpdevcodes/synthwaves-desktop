@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-uploads"
+description = "Enables the clear_uploads command without any pre-configured scope."
+commands.allow = ["clear_uploads"]
+
+[[permission]]
+identifier = "deny-clear-uploads"
+description = "Denies the clear_uploads command without any pre-configured scope."
+commands.deny = ["clear_uploads"]

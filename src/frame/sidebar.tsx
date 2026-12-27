@@ -2,10 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { NavLink } from "react-router";
 import { Mosaic } from "../components/cover";
-import { AlbumsIcon, ArtistsIcon, HeartIcon, HomeIcon, PlaylistsIcon, VideosIcon } from "../components/icons";
+import {
+  AlbumsIcon,
+  ArtistsIcon,
+  HeartIcon,
+  HomeIcon,
+  PlaylistsIcon,
+  UploadIcon,
+  VideosIcon,
+} from "../components/icons";
 import { isMac } from "../lib/platform";
 import { isBetween, useKept } from "../lib/preference";
 import { keysFor, type Section } from "../lib/shortcuts";
+import { useServer } from "../lib/context";
 import { useLibrary, type ListedPlaylist } from "../library";
 import { usePins } from "./pins";
 import { UpdateOffer } from "./update-offer";
@@ -24,6 +33,7 @@ export function Sidebar({ onSignOut }: { onSignOut(): void }) {
   const [width, keepWidth] = useKept("sidebar", 220, isBetween(NARROWEST, WIDEST));
   const { data: playlists = [] } = useQuery(useLibrary().playlists);
   const pins = usePins();
+  const { uploads } = useServer();
   // A playlist deleted elsewhere is simply not there.
   const pinned = pins.ids.flatMap((id) => playlists.find((playlist) => playlist.id === id) ?? []);
 
@@ -60,6 +70,16 @@ export function Sidebar({ onSignOut }: { onSignOut(): void }) {
         )}
         <div className="mt-auto flex shrink-0 flex-col px-2 pb-2">
           <UpdateOffer />
+          <button
+            type="button"
+            aria-label="Upload music…"
+            onClick={() => void uploads.choose("files")}
+            className="sidebar-entry group"
+          >
+            <UploadIcon className="size-4.5" />
+            <span className="min-w-0 flex-1 truncate text-left">Upload music…</span>
+            <kbd className="hidden text-xs text-faint group-hover:inline">{keysFor("upload", isMac)}</kbd>
+          </button>
           {/* A Mac has it in the menu bar. */}
           {!isMac && (
             <button type="button" onClick={onSignOut} className="sidebar-entry">

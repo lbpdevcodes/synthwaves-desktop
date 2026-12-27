@@ -57,7 +57,7 @@ it("keeps quiet when it can't look for updates", async () => {
 
 it("offers it to somebody who can't sign in, since it may be what mends that", async () => {
   render(
-    <ServerProvider value={fakeServer({ signedIn: async () => false, update: async () => "0.1.58" })}>
+    <ServerProvider value={fakeServer({ signedIn: async () => null, update: async () => "0.1.58" })}>
       <App />
     </ServerProvider>,
   );

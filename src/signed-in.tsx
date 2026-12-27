@@ -15,7 +15,7 @@ import { FilmProvider, type FilmControls } from "./player/film-controls";
 import { PlayerProvider, usePlayer } from "./player/player";
 import { forgetQueue } from "./player/queue";
 
-const NOT_TOLD = "Signed out here, but synthwaves.fm couldn't be told. Change your password if that matters.";
+const NOT_TOLD = "Signed out here, but your server couldn't be told. Change your password if that matters.";
 
 type Leave = (note?: string) => void;
 
@@ -83,6 +83,18 @@ function newVisit(server: Server, onSignedOut: Leave) {
     ...server,
     change: (...asked) => heard(server.change(...asked)),
     setCover: (...asked) => heard(server.setCover(...asked)),
+    uploads: {
+      ...server.uploads,
+      hear: (ear) =>
+        server.uploads.hear({
+          ...ear,
+          changed: (news) => {
+            ear.changed(news);
+            const lost = news.uploads.find(({ progress }) => progress.kind === "failed" && isSignedOut(progress.error));
+            if (lost?.progress.kind === "failed") leave(wordsFor(lost.progress.error));
+          },
+        }),
+    },
   };
   return {
     server: watched,

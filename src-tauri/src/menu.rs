@@ -41,7 +41,12 @@ pub fn install(app: &App) -> tauri::Result<()> {
         app,
         "File",
         true,
-        &[&item("new_playlist", "New Playlist…", Some("Cmd+N"))?],
+        &[
+            &item("new_playlist", "New Playlist…", Some("Cmd+N"))?,
+            &line()?,
+            &item("upload", "Upload Music…", Some("Cmd+O"))?,
+            &item("upload_folder", "Upload a Folder…", Some("Shift+Cmd+O"))?,
+        ],
     )?;
     let edit = Submenu::with_items(
         app,

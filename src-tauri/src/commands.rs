@@ -1,15 +1,18 @@
 //! What the page may ask for. Each is also named in `build.rs` and
 //! `capabilities/main.json`.
 
+use std::sync::Arc;
+
 use serde::Deserialize;
 use serde_json::Value;
-use synthwaves_core::{Change, Error, Media, Synthwaves};
+use synthwaves_core::{Change, Error, Media, Uploads};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request};
 
+use crate::Site;
 use crate::covers::Shown;
 
-type App<'a> = State<'a, Synthwaves>;
+type App<'a> = State<'a, Site>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -26,18 +29,30 @@ pub enum Kind {
     Video,
 }
 
+/// The server the person is signed in to.
 #[tauri::command]
-pub async fn signed_in(app: App<'_>) -> Result<bool, Error> {
-    app.signed_in()
+pub async fn signed_in(app: App<'_>) -> Result<Option<String>, Error> {
+    Ok(app.signed_in()?.map(|home| home.to_string()))
+}
+
+/// Gives back the server's address in full, however it was typed.
+#[tauri::command]
+pub async fn sign_in(
+    app: App<'_>,
+    uploads: State<'_, Arc<Uploads>>,
+    server: String,
+    email: String,
+    password: String,
+) -> Result<String, Error> {
+    // The last sign-in can have ended by itself, with files still in line.
+    uploads.forget();
+    let home = app.sign_in(&server, &email, &password).await?;
+    Ok(home.to_string())
 }
 
 #[tauri::command]
-pub async fn sign_in(app: App<'_>, email: String, password: String) -> Result<(), Error> {
-    app.sign_in(&email, &password).await
-}
-
-#[tauri::command]
-pub async fn sign_out(app: App<'_>, shown: State<'_, Shown>) -> Result<(), Error> {
+pub async fn sign_out(app: App<'_>, shown: State<'_, Shown>, uploads: State<'_, Arc<Uploads>>) -> Result<(), Error> {
+    uploads.forget();
     shown.clear();
     app.sign_out().await
 }

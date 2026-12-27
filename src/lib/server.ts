@@ -1,8 +1,10 @@
 // What the page needs from outside it. src/lib/tauri.ts is the real one, and scenes/fake.ts a pretend one
 // for tests and for looking at screens.
 export interface Server {
-  signedIn(): Promise<boolean>;
-  signIn(email: string, password: string): Promise<void>;
+  // The address of the server the person is signed in to, or null.
+  signedIn(): Promise<string | null>;
+  // Takes the server's address as it was typed, and gives it back in full.
+  signIn(server: string, email: string, password: string): Promise<string>;
   signOut(): Promise<void>;
   read<T>(path: string): Promise<T>;
   // Gives back what the server says of the change, or null.
@@ -20,4 +22,40 @@ export interface Server {
   restartToUpdate(): Promise<void>;
   // Hears the menu bar's items by id, until the function it gives back is called.
   onMenu(hear: (item: string) => void): () => void;
+  uploads: UploadServer;
+}
+
+export type UploadProgress =
+  | { kind: "waiting" }
+  | { kind: "sending"; percent: number }
+  | { kind: "done"; already_there: boolean }
+  | { kind: "failed"; error: unknown };
+export interface Upload {
+  id: number;
+  name: string;
+  progress: UploadProgress;
+}
+// Whether files are on their way, and each one that changed.
+export interface UploadNews {
+  going: boolean;
+  uploads: Upload[];
+}
+export interface HearsUploads {
+  changed(news: UploadNews): void;
+  // Files are held over the window.
+  dropping(over: boolean): void;
+  // What was chosen or dropped has no music in it.
+  nothing(): void;
+}
+// Music on its way in. The files are chosen and read outside the page, which knows them by name.
+export interface UploadServer {
+  choose(what: "files" | "folders"): Promise<void>;
+  // Sends what failed or was stopped.
+  again(): Promise<void>;
+  stop(): Promise<void>;
+  // Forgets them all, those still waiting too.
+  clear(): Promise<void>;
+  all(): Promise<Upload[]>;
+  // Until the function it gives back is called.
+  hear(ear: HearsUploads): () => void;
 }
