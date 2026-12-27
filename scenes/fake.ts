@@ -103,6 +103,8 @@ export function fakeServer(different: Partial<Server> = {}): Server {
       kind === "song" ? `/scenes/media/song-${id <= 5 ? id : 1 + (id % 2)}.mp3` : "/scenes/media/video-7.mp4",
     subtitles: async () => "WEBVTT\n\n00:00.000 --> 00:20.000\nThe subtitles are here",
     cover: (id) => `/scenes/media/cover-${id % 6}.svg`,
+    update: async () => null,
+    restartToUpdate: async () => undefined,
     onMenu: () => () => undefined,
     uploads: pretendUploads(),
     isFullScreen: async () => full,

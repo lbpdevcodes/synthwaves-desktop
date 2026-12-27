@@ -30,6 +30,8 @@ export const tauri: Server = {
   cover: (id) => `${convertFileSrc(String(id), "cover")}?of=${encodeURIComponent(home)}`,
   isFullScreen: () => getCurrentWindow().isFullscreen(),
   setFullScreen: (on) => getCurrentWindow().setFullscreen(on),
+  update: () => invoke("update"),
+  restartToUpdate: () => invoke("restart_to_update"),
   onMenu: (ear) => hear("menu", ear),
   uploads: {
     choose: (what) => invoke("choose_uploads", { what }),

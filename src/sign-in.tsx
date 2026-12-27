@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { UpdateOffer } from "./frame/update-offer";
 import { useServer } from "./lib/context";
 import { lastServer } from "./lib/last-server";
 import { wordsFor } from "./lib/trouble";
@@ -64,6 +65,9 @@ export function SignIn({ note, onDone }: { note?: string; onDone(server: string)
         >
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        <div className="mt-3 empty:hidden">
+          <UpdateOffer />
+        </div>
       </form>
     </main>
   );

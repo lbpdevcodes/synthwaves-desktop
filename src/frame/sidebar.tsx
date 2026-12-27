@@ -17,6 +17,7 @@ import { keysFor, type Section } from "../lib/shortcuts";
 import { useServer } from "../lib/context";
 import { useLibrary, type ListedPlaylist } from "../library";
 import { usePins } from "./pins";
+import { UpdateOffer } from "./update-offer";
 
 const [NARROWEST, WIDEST] = [180, 360];
 
@@ -67,22 +68,25 @@ export function Sidebar({ onSignOut }: { onSignOut(): void }) {
             </ul>
           </>
         )}
-        <button
-          type="button"
-          aria-label="Upload music…"
-          onClick={() => void uploads.choose("files")}
-          className="sidebar-entry group mx-2 mt-auto mb-2 shrink-0"
-        >
-          <UploadIcon className="size-4.5" />
-          <span className="min-w-0 flex-1 truncate text-left">Upload music…</span>
-          <kbd className="hidden text-xs text-faint group-hover:inline">{keysFor("upload", isMac)}</kbd>
-        </button>
-        {/* A Mac has it in the menu bar. */}
-        {!isMac && (
-          <button type="button" onClick={onSignOut} className="sidebar-entry mx-2 mb-2 shrink-0">
-            Sign out
+        <div className="mt-auto flex shrink-0 flex-col px-2 pb-2">
+          <UpdateOffer />
+          <button
+            type="button"
+            aria-label="Upload music…"
+            onClick={() => void uploads.choose("files")}
+            className="sidebar-entry group"
+          >
+            <UploadIcon className="size-4.5" />
+            <span className="min-w-0 flex-1 truncate text-left">Upload music…</span>
+            <kbd className="hidden text-xs text-faint group-hover:inline">{keysFor("upload", isMac)}</kbd>
           </button>
-        )}
+          {/* A Mac has it in the menu bar. */}
+          {!isMac && (
+            <button type="button" onClick={onSignOut} className="sidebar-entry">
+              Sign out
+            </button>
+          )}
+        </div>
       </nav>
       <Edge width={width} onWidth={(next) => keepWidth(Math.min(WIDEST, Math.max(NARROWEST, next)))} />
     </div>

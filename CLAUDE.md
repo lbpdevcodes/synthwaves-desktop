@@ -101,6 +101,24 @@ the pretend server first.
     (`lib/last-server.ts`). A cover's address names its server, for the web view's cache.
   - The other modules in `player/`, and `scheme.css`, came from `../synthwaves-api/web`.
 
+## Releases
+
+- **A release is started by hand:** `gh workflow run Release`, or Run workflow on the Actions
+  tab. It tests, builds and signs what is on `main` for each system, and publishes to GitHub
+  Releases together or not at all (`.github/workflows/release.yml`).
+- A pull request is tested on Linux only (`ci.yml`), so trouble that only Windows or a Mac
+  has shows at the next release.
+- The version is Cargo.toml's first two numbers and the number of the release run, so nobody
+  raises it by hand (`scripts/release-config.ts`).
+- Installed copies read `latest.json` from the newest release (`scripts/latest.ts`). They
+  fetch a newer version when they open, and refuse one that wasn't signed with our key for
+  the version it says (`src-tauri/src/updates.rs`). Nothing restarts until somebody presses
+  Restart to update (`frame/update-offer.tsx`), which is there signed out too, since an
+  update may be what mends signing in.
+- A `.deb` or `.rpm` is updated by hand. On Linux only the AppImage updates itself.
+- The secrets belong to the `release` environment, which only `main` can use.
+- Losing the update key means installed copies can never be updated again.
+
 ## Found out on a Mac (SYN-192)
 
 - `navigator.mediaSession` in the web view reaches Now Playing and the media keys,

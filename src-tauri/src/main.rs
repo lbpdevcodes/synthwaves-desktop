@@ -8,6 +8,7 @@ mod commands;
 mod covers;
 mod menu;
 mod secrets;
+mod updates;
 mod uploads;
 
 use std::sync::Arc;
@@ -29,6 +30,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
@@ -39,6 +41,7 @@ fn main() {
             app.manage(uploads::new(app.handle(), site.clone())?);
             app.manage(site);
             app.manage(covers::Shown::default());
+            app.manage(updates::Updates::default());
             menu::install(app)?;
             Ok(())
         })
@@ -51,6 +54,8 @@ fn main() {
             commands::signed_in,
             commands::stream,
             commands::subtitles,
+            updates::restart_to_update,
+            updates::update,
             uploads::choose_uploads,
             uploads::clear_uploads,
             uploads::stop_uploads,

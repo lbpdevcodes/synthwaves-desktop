@@ -11,6 +11,8 @@ const WORDS: Record<string, string> = {
   file_locked: "Your computer won't let the app read this file.",
   not_music: "This isn't music this app can read. It takes MP3, FLAC, M4A, AAC, OGG, Opus and WAV.",
   changed: "This playlist was changed somewhere else, so nothing was done. Here it is as it is now.",
+  update_failed: "The update couldn't be installed. Try again, or download the newest version from GitHub.",
+  update_needs_moving: "Move synthwaves.fm to your Applications folder and open it there, then update.",
   unplayable: "This can't be played here. Try again, or play something else.",
 };
 

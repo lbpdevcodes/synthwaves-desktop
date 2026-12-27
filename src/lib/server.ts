@@ -16,6 +16,10 @@ export interface Server {
   cover(id: number): string;
   isFullScreen(): Promise<boolean>;
   setFullScreen(on: boolean): Promise<void>;
+  // Fetches a newer version of the app, if there is one, and says which.
+  update(): Promise<string | null>;
+  // Puts it in and opens the app again.
+  restartToUpdate(): Promise<void>;
   // Hears the menu bar's items by id, until the function it gives back is called.
   onMenu(hear: (item: string) => void): () => void;
   uploads: UploadServer;
