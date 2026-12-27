@@ -72,7 +72,7 @@ export function TextButton({
       data-first={first || undefined}
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-8 items-center gap-2 rounded-md px-3 font-semibold disabled:opacity-40 ${look}`}
+      className={`flex h-8 items-center gap-2 rounded-md px-3 font-semibold whitespace-nowrap disabled:opacity-40 ${look}`}
     >
       {children}
     </button>

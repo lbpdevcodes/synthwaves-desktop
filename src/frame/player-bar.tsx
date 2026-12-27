@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { AirPlayButton } from "../components/airplay-button";
 import { IconButton } from "../components/buttons";
 import { Cover } from "../components/cover";
 import {
@@ -71,6 +72,7 @@ export function PlayerBar({
         <div className="flex items-center justify-end gap-1">
           <Times />
           <Volume />
+          <AirPlayButton airPlay={player.airPlay} />
           <IconButton label="Queue" action="queue" tip="left" on={queueShown} onClick={onQueue}>
             <QueueIcon />
           </IconButton>
@@ -120,8 +122,9 @@ function Horizon() {
 
 function Times() {
   const { current, duration } = usePlaybackTime();
+  // In a narrow window the buttons need the room.
   return (
-    <span className="px-2 text-[13px] whitespace-nowrap text-muted tabular-nums">
+    <span className="px-2 text-[13px] whitespace-nowrap text-muted tabular-nums max-[960px]:hidden">
       {clock(current)} / {clock(duration)}
     </span>
   );

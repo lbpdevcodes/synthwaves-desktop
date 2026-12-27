@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
+import { AirPlayButton } from "../components/airplay-button";
 import { IconButton, TextButton } from "../components/buttons";
 import {
   BackTenIcon,
@@ -9,6 +10,7 @@ import {
   LeaveFullScreenIcon,
   NextIcon,
   PauseIcon,
+  PictureIcon,
   PlayIcon,
   SubtitlesIcon,
 } from "../components/icons";
@@ -21,7 +23,9 @@ import { isMac } from "../lib/platform";
 import { focusOf } from "../lib/shortcuts";
 import { wordsFor } from "../lib/trouble";
 import type { Video } from "../library";
+import { useAirPlay } from "../player/airplay";
 import { clock } from "../player/clock";
+import { usePicture } from "../player/picture";
 import { usePlayer } from "../player/player";
 import { useFilm } from "../player/use-film";
 import { useFullScreen } from "../player/full-screen";
@@ -95,9 +99,13 @@ function Player({ video, link }: { video: Video; link: string }) {
   const film = useFilm(element, video, link);
   const subtitles = useSubtitles(video);
   const screen = useFullScreen();
+  const airPlay = useAirPlay(element);
+  const picture = usePicture(element);
   const [menu, setMenu] = useState<MenuPlace | null>(null);
   const [moved, setMoved] = useState({ times: 0, resting: false });
-  const resting = moved.resting && film.playing && !menu && !film.failed;
+  // The picture is somewhere else, and this window is only its controls.
+  const away = picture.floating ? "Playing in picture in picture" : airPlay.on ? "Playing over AirPlay" : null;
+  const resting = moved.resting && film.playing && !menu && !film.failed && !away;
 
   const stir = () => setMoved(({ times }) => ({ times: times + 1, resting: false }));
   useEffect(() => {
@@ -111,6 +119,14 @@ function Player({ video, link }: { video: Video; link: string }) {
 
   const close = useClose();
   const playNext = () => video.next && void navigate(`/videos/${video.next.id}`, { replace: true });
+  // The next episode is another element, which may not float by itself, and would play where nobody
+  // looks. So a floating one ends here.
+  const onEnded = () => (picture.floating ? picture.land() : playNext());
+  const toggleFloat = () => {
+    if (picture.floating) return picture.land();
+    picture.float();
+    void screen.leave();
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     stir();
@@ -122,6 +138,7 @@ function Player({ video, link }: { video: Video; link: string }) {
       c: subtitles.toggle,
       m: toggleMute,
       n: playNext,
+      ...(picture.offered && { p: toggleFloat }),
       ...(focusOf(target) !== "control" && { " ": film.toggle }),
       // A slider has its own.
       ...(!target.matches("input") && {
@@ -159,7 +176,7 @@ function Player({ video, link }: { video: Video; link: string }) {
         className="absolute inset-0 size-full object-contain"
         onClick={film.toggle}
         onDoubleClick={() => void screen.toggle()}
-        onEnded={playNext}
+        onEnded={onEnded}
         {...film.events}
       >
         {subtitles.address && (
@@ -183,6 +200,9 @@ function Player({ video, link }: { video: Video; link: string }) {
               <CloseIcon />
             </IconButton>
           </header>
+          {away && !film.failed && (
+            <p className="pointer-events-none absolute inset-0 grid place-content-center bg-media">{away}</p>
+          )}
           {film.failed && (
             <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 bg-media/80">
               <p role="alert">{wordsFor({ kind: "unplayable" })}</p>
@@ -215,6 +235,17 @@ function Player({ video, link }: { video: Video; link: string }) {
             {video.subtitles.length > 0 && (
               <IconButton label="Subtitles" on={subtitles.chosen !== null} onClick={openSubtitles}>
                 <SubtitlesIcon />
+              </IconButton>
+            )}
+            <AirPlayButton airPlay={airPlay} />
+            {picture.offered && (
+              <IconButton
+                label={picture.floating ? "Leave picture in picture" : "Picture in picture"}
+                on={picture.floating}
+                tip="left"
+                onClick={toggleFloat}
+              >
+                <PictureIcon />
               </IconButton>
             )}
             <IconButton
