@@ -85,7 +85,7 @@ function Window({ onSignOut }: { onSignOut(): void }) {
           {nowPlaying && <NowPlaying besideQueue={queueShown} onClose={() => showNowPlaying(false)} />}
           {queueShown && <QueuePanel onClose={() => showQueue(false)} />}
         </div>
-        <Uploads />
+        <Uploads besideQueue={queueShown} watching={watching} />
         {jumping && <Jump onClose={() => setJumping(false)} />}
         <PlayerBar
           queueShown={queueShown}

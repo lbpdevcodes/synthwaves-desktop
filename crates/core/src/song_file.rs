@@ -14,17 +14,16 @@ use serde_json::{Map, Value};
 
 use crate::Error;
 
-/// What the server takes for music, as its import commands list it.
-const KINDS: [(&str, &str); 9] = [
+/// The kinds whose tags can be read here. The server takes WMA and WebM too, but a file sent
+/// without its tags would never get them.
+const KINDS: [(&str, &str); 7] = [
     ("mp3", "audio/mpeg"),
     ("flac", "audio/flac"),
     ("ogg", "audio/ogg"),
     ("m4a", "audio/mp4"),
     ("aac", "audio/aac"),
     ("wav", "audio/wav"),
-    ("wma", "audio/x-ms-wma"),
     ("opus", "audio/opus"),
-    ("webm", "audio/webm"),
 ];
 
 /// A music file on this computer, and all the server wants to know of it.

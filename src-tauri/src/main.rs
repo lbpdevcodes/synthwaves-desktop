@@ -17,6 +17,10 @@ use synthwaves_core::http::Network;
 use tauri::Manager;
 use url::Url;
 
+/// The one the whole app shares. Tauri finds it by its exact type, and a wrong one only shows
+/// when the app runs, so every file asks for it by this name.
+pub type Site = Arc<Synthwaves>;
+
 const HOME: &str = "https://synthwaves.fm";
 
 fn main() {
@@ -35,7 +39,7 @@ fn main() {
         .setup(|app| {
             let home = Url::parse(HOME)?;
             let network = Arc::new(Network::new()?);
-            let site = Arc::new(Synthwaves::new(
+            let site: Site = Arc::new(Synthwaves::new(
                 home,
                 network,
                 Arc::new(secrets::SystemSecrets::default()),

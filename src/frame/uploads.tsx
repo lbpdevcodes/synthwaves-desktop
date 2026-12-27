@@ -30,7 +30,7 @@ function heard(line: Line, news: News): Line {
 }
 
 // The files on their way up, in a corner above the player. They go on wherever somebody goes.
-export function Uploads() {
+export function Uploads({ besideQueue, watching }: { besideQueue: boolean; watching: boolean }) {
   const { uploads: server } = useServer();
   const { tell } = useOverThePage();
   const [{ going, uploads }, hear] = useReducer(heard, { going: false, uploads: new Map() });
@@ -52,8 +52,9 @@ export function Uploads() {
 
   return (
     <>
-      {all.length > 0 && (
-        <section aria-label="Uploads" className="uploads">
+      {/* It would lie on the film. */}
+      {all.length > 0 && !watching && (
+        <section aria-label="Uploads" className={`uploads ${besideQueue ? "right-84" : "right-4"}`}>
           <header className="flex h-11 shrink-0 items-center gap-1 pr-1.5 pl-4">
             <h2 className="mr-auto truncate font-semibold">{summary(going, all)}</h2>
             <IconButton label={shown ? "Hide files" : "Show files"} tip="above-right" onClick={() => show(!shown)}>

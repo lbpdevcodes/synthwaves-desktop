@@ -29,7 +29,9 @@ function open({ before = [] }: { before?: Upload[] | Promise<Upload[]> } = {}) {
     },
   };
   let menu: (item: string) => void = () => undefined;
-  const server = fakeServer({ uploads, onMenu: (hear) => ((menu = hear), () => undefined) });
+  // jsdom has no text tracks, so a video opened here waits for its subtitles.
+  const subtitles = () => new Promise<string>(() => undefined);
+  const server = fakeServer({ uploads, subtitles, onMenu: (hear) => ((menu = hear), () => undefined) });
   const read = vi.spyOn(server, "read");
   render(
     <StrictMode>
@@ -177,6 +179,17 @@ it("what was asked for at the start never undoes what was heard since", async ()
   await act(async () => answer([sending(1, 10), waiting(2)]));
   const rows = within(await panel()).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual(["song 1.mp360%", "song 2.mp3Waiting"]);
+});
+
+it("the panel stays off an open video, and is back after it", async () => {
+  const { hears } = open();
+  await ready();
+  hears(true, sending(1, 10));
+  await panel();
+  act(() => void (window.location.hash = "/videos/7"));
+  await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Uploads" })).toBeNull());
+  act(() => void (window.location.hash = "/albums"));
+  expect(within(await panel()).getByText("10%")).toBeTruthy();
 });
 
 it("files held over the window are told where to go", async () => {

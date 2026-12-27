@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
-use synthwaves_core::{Change, Error, Media, Synthwaves, Uploads};
+use synthwaves_core::{Change, Error, Media, Uploads};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request};
 
+use crate::Site;
 use crate::covers::Shown;
 
-type App<'a> = State<'a, Arc<Synthwaves>>;
+type App<'a> = State<'a, Site>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "UPPERCASE")]

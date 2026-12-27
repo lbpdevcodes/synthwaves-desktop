@@ -6,10 +6,12 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use synthwaves_core::storage::Bucket;
-use synthwaves_core::{Error, Synthwaves, Upload, Uploads, music_endings, music_in};
+use synthwaves_core::{Error, Upload, Uploads, music_endings, music_in};
 use tauri::async_runtime::{spawn, spawn_blocking};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WebviewWindow, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, FilePath};
+
+use crate::Site;
 
 #[derive(Clone, Serialize)]
 struct News<'a> {
@@ -24,7 +26,7 @@ pub enum What {
     Folders,
 }
 
-pub fn new(app: &AppHandle, site: Arc<Synthwaves>) -> Result<Arc<Uploads>, Error> {
+pub fn new(app: &AppHandle, site: Site) -> Result<Arc<Uploads>, Error> {
     let app = app.clone();
     let storage = Arc::new(Bucket::new()?);
     Ok(Arc::new(Uploads::new(site, storage, move |going, uploads| {
@@ -57,7 +59,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     let app = window.app_handle();
-    if !app.state::<Arc<Synthwaves>>().signed_in().unwrap_or(false) {
+    if !app.state::<Site>().signed_in().unwrap_or(false) {
         return;
     }
     match drag {

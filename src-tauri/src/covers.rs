@@ -3,9 +3,11 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use synthwaves_core::{Picture, Synthwaves};
+use synthwaves_core::Picture;
 use tauri::http::{Request, Response, StatusCode};
 use tauri::{AppHandle, Manager, UriSchemeContext, UriSchemeResponder, Wry};
+
+use crate::Site;
 
 pub const SCHEME: &str = "cover";
 
@@ -74,7 +76,7 @@ async fn find(app: &AppHandle, id: i64) -> Option<Picture> {
     if let Some(cover) = shown.find(id) {
         return Some(cover);
     }
-    let cover = app.state::<Synthwaves>().cover(id).await.ok()?;
+    let cover = app.state::<Site>().cover(id).await.ok()?;
     shown.keep(id, cover.clone());
     Some(cover)
 }

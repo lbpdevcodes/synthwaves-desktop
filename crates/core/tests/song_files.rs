@@ -87,7 +87,15 @@ fn a_folder_gives_the_music_in_it_in_order() {
     let folder = std::env::temp_dir().join(format!("synthwaves-songs-{}", std::process::id()));
     let inner = folder.join("b side");
     std::fs::create_dir_all(&inner).unwrap();
-    for name in ["2.MP3", "1.flac", "cover.jpg", "._1.flac", "notes.txt"] {
+    for name in [
+        "2.MP3",
+        "1.flac",
+        "cover.jpg",
+        "._1.flac",
+        "notes.txt",
+        "film.webm",
+        "old.wma",
+    ] {
         std::fs::write(folder.join(name), "").unwrap();
     }
     std::fs::write(inner.join("3.ogg"), "").unwrap();
