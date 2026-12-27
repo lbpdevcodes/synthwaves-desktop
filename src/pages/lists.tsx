@@ -5,7 +5,7 @@ import { TextButton } from "../components/buttons";
 import { PlusIcon, UploadIcon } from "../components/icons";
 import { Loaded, Note, PageTitle, Shelf } from "../components/page";
 import { SongTable } from "../components/song-table";
-import { AlbumTiles, ArtistTiles, FolderTiles, PlaylistTiles, VideoTiles } from "../components/tiles";
+import { AlbumTiles, ArtistTiles, PlaylistTiles, VideoTiles } from "../components/tiles";
 import { useDownloads } from "../downloads";
 import { useNewPlaylist } from "../editing/playlist-dialogs";
 import { pageNumber } from "../frame/places";
@@ -136,40 +136,6 @@ export function AlbumsPage() {
             <AlbumTiles items={newestFirst(all)} main />
           ) : (
             <NoMusic>No albums yet. They come with the music you upload.</NoMusic>
-          )
-        }
-      </Loaded>
-    </>
-  );
-}
-
-export function VideosPage() {
-  const videos = useQuery(useLibrary().videos);
-  return (
-    <>
-      <PageTitle>Videos</PageTitle>
-      <Loaded query={videos} what="your videos">
-        {({ continuing, folders, movies }) =>
-          folders.length + movies.length === 0 ? (
-            <Note>No videos yet. They are added with the server's own import_video command.</Note>
-          ) : (
-            <>
-              {continuing.length > 0 && (
-                <Shelf title="Continue watching">
-                  <VideoTiles items={continuing} rows={1} />
-                </Shelf>
-              )}
-              {folders.length > 0 && (
-                <Shelf title="Shows and collections">
-                  <FolderTiles items={folders} />
-                </Shelf>
-              )}
-              {movies.length > 0 && (
-                <Shelf title="Movies">
-                  <VideoTiles items={movies} />
-                </Shelf>
-              )}
-            </>
           )
         }
       </Loaded>
