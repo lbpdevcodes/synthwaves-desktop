@@ -6,7 +6,7 @@ import { Frame } from "./frame/frame";
 import { Places, PlacesProvider } from "./frame/places";
 import { ServerProvider, useServer } from "./lib/context";
 import type { Server } from "./lib/server";
-import { isSignedOut, wordsFor } from "./lib/trouble";
+import { isOffline, isSignedOut, wordsFor } from "./lib/trouble";
 import { AlbumPage, ArtistPage, PlaylistPage } from "./pages/details";
 import { DownloadsPage } from "./pages/downloads";
 import { AlbumsPage, ArtistsPage, HomePage, PlaylistsPage, VideosPage } from "./pages/lists";
@@ -122,6 +122,14 @@ function newVisit(server: Server, onSignedOut: Leave) {
 export function SignedIn({ onSignedOut }: { onSignedOut: Leave }) {
   const outside = useServer();
   const [{ server, client, places, film, router, leave }] = useState(() => newVisit(outside, onSignedOut));
+  // Pages that couldn't reach the server try again once the computer is back on a network. The query
+  // client's own way needs to have heard the connection go, and an app opened without one never did.
+  useEffect(() => {
+    const onBack = () =>
+      void client.refetchQueries({ type: "active", predicate: ({ state }) => isOffline(state.error) });
+    window.addEventListener("online", onBack);
+    return () => window.removeEventListener("online", onBack);
+  }, [client]);
 
   return (
     <ServerProvider value={server}>

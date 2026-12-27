@@ -63,10 +63,13 @@ export function ListHeader({
 export function Loaded<T>({
   query,
   what,
+  whole = false,
   children,
 }: {
   query: UseQueryResult<T>;
   what: string;
+  // Whether it is the whole page, whose title comes with the data.
+  whole?: boolean;
   children(data: T): ReactNode;
 }) {
   const { kept } = useDownloads();
@@ -75,8 +78,10 @@ export function Loaded<T>({
   if (query.isPending) return <Note>Loading {what}…</Note>;
   return (
     <div className="flex flex-col items-start gap-3 py-6" role="alert">
+      {whole && <PageTitle>Couldn't load {what}</PageTitle>}
       <p>
-        Couldn't load {what}. {wordsFor(query.error)}
+        {!whole && `Couldn't load ${what}. `}
+        {wordsFor(query.error)}
       </p>
       <div className="flex gap-2">
         <TextButton onClick={() => void query.refetch()}>Try again</TextButton>

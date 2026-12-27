@@ -11,7 +11,7 @@ import { episodeLabel, episodeToPlay, seasonsOf, seasonToOpen } from "../videos"
 export function ShowPage() {
   const show = useQuery(useLibrary().show(useParams().id!));
   return (
-    <Loaded query={show} what="this show">
+    <Loaded query={show} what="this show" whole>
       {(data) => <Episodes key={data.id} show={data} />}
     </Loaded>
   );

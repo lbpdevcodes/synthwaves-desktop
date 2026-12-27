@@ -31,7 +31,7 @@ export function AlbumPage() {
   const album = useQuery(useLibrary().album(useParams().id!));
   const menu = useAlbumMenu();
   return (
-    <Loaded query={album} what="this album">
+    <Loaded query={album} what="this album" whole>
       {({ id, title, artist, artist_id, year, cover_id, songs }) => (
         <>
           <ListHeader
@@ -69,7 +69,7 @@ export function PlaylistPage() {
   const menu = usePlaylistMenu();
   const pins = usePins();
   return (
-    <Loaded query={playlist} what="this playlist">
+    <Loaded query={playlist} what="this playlist" whole>
       {({ id, name, tracks }) => (
         <>
           <ListHeader
@@ -131,7 +131,7 @@ export function ArtistPage() {
   const artist = useQuery(useLibrary().artist(useParams().id!));
   const menu = useArtistMenu();
   return (
-    <Loaded query={artist} what="this artist">
+    <Loaded query={artist} what="this artist" whole>
       {({ id, name, category, songs, albums }) => (
         <>
           <ListHeader
