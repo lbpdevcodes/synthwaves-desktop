@@ -1,15 +1,17 @@
 //! What the page may ask for. Each is also named in `build.rs` and
 //! `capabilities/main.json`.
 
+use std::sync::Arc;
+
 use serde::Deserialize;
 use serde_json::Value;
-use synthwaves_core::{Change, Error, Media, Synthwaves};
+use synthwaves_core::{Change, Error, Media, Synthwaves, Uploads};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request};
 
 use crate::covers::Shown;
 
-type App<'a> = State<'a, Synthwaves>;
+type App<'a> = State<'a, Arc<Synthwaves>>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -32,12 +34,20 @@ pub async fn signed_in(app: App<'_>) -> Result<bool, Error> {
 }
 
 #[tauri::command]
-pub async fn sign_in(app: App<'_>, email: String, password: String) -> Result<(), Error> {
+pub async fn sign_in(
+    app: App<'_>,
+    uploads: State<'_, Arc<Uploads>>,
+    email: String,
+    password: String,
+) -> Result<(), Error> {
+    // The last sign-in can have ended by itself, with files still in line.
+    uploads.forget();
     app.sign_in(&email, &password).await
 }
 
 #[tauri::command]
-pub async fn sign_out(app: App<'_>, shown: State<'_, Shown>) -> Result<(), Error> {
+pub async fn sign_out(app: App<'_>, shown: State<'_, Shown>, uploads: State<'_, Arc<Uploads>>) -> Result<(), Error> {
+    uploads.forget();
     shown.clear();
     app.sign_out().await
 }

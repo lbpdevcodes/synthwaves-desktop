@@ -15,6 +15,6 @@ mod uploads;
 pub use client::{Change, Media, Picture, Synthwaves};
 pub use error::Error;
 pub use session::{Secrets, Session};
-pub use song_file::{SongFile, music_in};
+pub use song_file::{SongFile, music_endings, music_in};
 pub use token::Token;
 pub use uploads::{Progress, Upload, Uploads};

@@ -93,6 +93,11 @@ fn gather(place: PathBuf, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// The endings of the files `music_in` takes, for a file chooser.
+pub fn music_endings() -> Vec<&'static str> {
+    KINDS.map(|(ending, _)| ending).into()
+}
+
 fn is_hidden(path: &Path) -> bool {
     name_of(path).starts_with('.')
 }

@@ -18,6 +18,8 @@ struct Going {
     shelf: Arc<Shelf>,
     uploads: Arc<Uploads>,
     heard: Arc<Mutex<Vec<Upload>>>,
+    /// Whether files are on their way, as last heard.
+    going: Arc<Mutex<bool>>,
 }
 
 fn file(name: &str) -> PathBuf {
@@ -29,10 +31,13 @@ fn going() -> Going {
     let shelf = Arc::new(Shelf::default());
     let heard = Arc::new(Mutex::new(Vec::new()));
     let hears = heard.clone();
+    let going = Arc::new(Mutex::new(true));
+    let moving = going.clone();
     let uploads = Arc::new(Uploads::new(
         world.app.clone(),
         shelf.clone(),
-        move |changed: &[Upload]| {
+        move |going, changed: &[Upload]| {
+            *moving.lock().unwrap() = going;
             hears.lock().unwrap().extend_from_slice(changed);
         },
     ));
@@ -41,6 +46,7 @@ fn going() -> Going {
         shelf,
         uploads,
         heard,
+        going,
     }
 }
 
@@ -215,6 +221,7 @@ async fn stopping_puts_the_one_on_its_way_back_to_waiting() {
     going.uploads.stop();
     running.await.unwrap();
     assert_eq!(going.now(), [Progress::Waiting, Progress::Waiting]);
+    assert!(!*going.going.lock().unwrap());
     assert_eq!(going.shelf.puts().len(), 1);
 }
 
@@ -254,14 +261,21 @@ async fn a_second_run_leaves_the_first_to_it() {
 }
 
 #[tokio::test]
-async fn the_finished_ones_can_be_cleared() {
+async fn forgetting_them_stops_the_one_on_its_way() {
     let going = going();
-    going.uploads.add(vec![file("words.mp3")]);
-    going.uploads.run().await;
-    going.uploads.add(vec![file("tagged.mp3")]);
-    going.uploads.clear();
-    let names: Vec<_> = going.uploads.all().into_iter().map(|one| one.name).collect();
-    assert_eq!(names, ["tagged.mp3"]);
+    going.mints();
+    going.links();
+    going.shelf.never_answers();
+    going.uploads.add(vec![file("tagged.mp3"), file("tagged.flac")]);
+    let running = tokio::spawn({
+        let uploads = going.uploads.clone();
+        async move { uploads.run().await }
+    });
+    going.shelf.reached().await;
+    going.uploads.forget();
+    running.await.unwrap();
+    assert!(going.now().is_empty());
+    assert_eq!(going.shelf.puts().len(), 1);
 }
 
 #[tokio::test]

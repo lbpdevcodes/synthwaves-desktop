@@ -16,4 +16,40 @@ export interface Server {
   setFullScreen(on: boolean): Promise<void>;
   // Hears the menu bar's items by id, until the function it gives back is called.
   onMenu(hear: (item: string) => void): () => void;
+  uploads: UploadServer;
+}
+
+export type UploadProgress =
+  | { kind: "waiting" }
+  | { kind: "sending"; percent: number }
+  | { kind: "done"; already_there: boolean }
+  | { kind: "failed"; error: unknown };
+export interface Upload {
+  id: number;
+  name: string;
+  progress: UploadProgress;
+}
+// Whether files are on their way, and each one that changed.
+export interface UploadNews {
+  going: boolean;
+  uploads: Upload[];
+}
+export interface HearsUploads {
+  changed(news: UploadNews): void;
+  // Files are held over the window.
+  dropping(over: boolean): void;
+  // What was chosen or dropped has no music in it.
+  nothing(): void;
+}
+// Music on its way in. The files are chosen and read outside the page, which knows them by name.
+export interface UploadServer {
+  choose(what: "files" | "folders"): Promise<void>;
+  // Sends what failed or was stopped.
+  again(): Promise<void>;
+  stop(): Promise<void>;
+  // Forgets them all, those still waiting too.
+  clear(): Promise<void>;
+  all(): Promise<Upload[]>;
+  // Until the function it gives back is called.
+  hear(ear: HearsUploads): () => void;
 }

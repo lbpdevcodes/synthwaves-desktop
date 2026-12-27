@@ -13,6 +13,8 @@ export type Action =
   | "jump"
   | "now_playing"
   | "new_playlist"
+  | "upload"
+  | "upload_folder"
   | "back"
   | "forward"
   | Section
@@ -38,6 +40,7 @@ const ANYWHERE: Record<string, Action> = {
   f: "search",
   k: "jump",
   n: "new_playlist",
+  o: "upload",
   "0": "now_playing",
   u: "queue",
 };

@@ -8,6 +8,7 @@ mod commands;
 mod covers;
 mod menu;
 mod secrets;
+mod uploads;
 
 use std::sync::Arc;
 
@@ -27,16 +28,20 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
+        .on_window_event(uploads::on_window_event)
         .setup(|app| {
             let home = Url::parse(HOME)?;
             let network = Arc::new(Network::new()?);
-            app.manage(Synthwaves::new(
+            let site = Arc::new(Synthwaves::new(
                 home,
                 network,
                 Arc::new(secrets::SystemSecrets::default()),
             ));
+            app.manage(uploads::new(app.handle(), site.clone())?);
+            app.manage(site);
             app.manage(covers::Shown::default());
             menu::install(app)?;
             Ok(())
@@ -50,6 +55,11 @@ fn main() {
             commands::signed_in,
             commands::stream,
             commands::subtitles,
+            uploads::choose_uploads,
+            uploads::clear_uploads,
+            uploads::stop_uploads,
+            uploads::upload_again,
+            uploads::uploads,
         ])
         .run(tauri::generate_context!())
         .expect("the app starts");

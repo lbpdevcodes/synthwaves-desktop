@@ -5,6 +5,9 @@ const WORDS: Record<string, string> = {
   offline: "Can't reach synthwaves.fm. Check your connection, then try again.",
   not_found: "This isn't in your library any more, or its file is missing.",
   password_store: "Your computer's password store refused. Unlock it, then try again.",
+  file_gone: "This file isn't where it was. Choose it again.",
+  file_locked: "Your computer won't let the app read this file.",
+  not_music: "This isn't music this app can read. It takes MP3, FLAC, M4A, AAC, OGG, Opus and WAV.",
   changed: "This playlist was changed somewhere else, so nothing was done. Here it is as it is now.",
   unplayable: "This can't be played here. Try again, or play something else.",
 };

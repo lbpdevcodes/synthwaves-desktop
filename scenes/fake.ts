@@ -1,6 +1,7 @@
 import type { Server } from "../src/lib/server";
 import type { Found, Home, Show, Video, VideoEntry, Videos } from "../src/library";
 import { PretendLibrary } from "./library";
+import { pretendUploads } from "./uploads";
 
 const film: VideoEntry = {
   id: 7,
@@ -103,6 +104,7 @@ export function fakeServer(different: Partial<Server> = {}): Server {
     subtitles: async () => "WEBVTT\n\n00:00.000 --> 00:20.000\nThe subtitles are here",
     cover: (id) => `/scenes/media/cover-${id % 6}.svg`,
     onMenu: () => () => undefined,
+    uploads: pretendUploads(),
     isFullScreen: async () => full,
     setFullScreen: async (on) => void (full = on),
     ...different,
