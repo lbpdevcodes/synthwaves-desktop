@@ -7,6 +7,10 @@ use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Error {
+    /// What was typed is no address a password may be sent to.
+    NotAnAddress,
+    /// Something else answers there, or sends the app elsewhere.
+    NotAServer,
     WrongPassword,
     TooManyTries,
     /// No session, or the server no longer knows it.

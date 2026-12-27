@@ -84,13 +84,13 @@ function answer(library: PretendLibrary, path: string): unknown {
 
 // A pretend server, with whatever a scene or test wants to be different.
 export function fakeServer(different: Partial<Server> = {}): Server {
-  let signedIn = true;
+  let signedIn: string | null = "https://music.example.com";
   let full = false;
   const library = new PretendLibrary();
   return {
     signedIn: async () => signedIn,
-    signIn: async () => void (signedIn = true),
-    signOut: async () => void (signedIn = false),
+    signIn: async (server) => (signedIn = server.includes("://") ? server : `https://${server}`),
+    signOut: async () => void (signedIn = null),
     read: async <T>(path: string) => {
       const found = answer(library, path);
       if (found === undefined) throw { kind: "not_found" };

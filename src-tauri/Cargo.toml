@@ -20,7 +20,6 @@ synthwaves-core = { path = "../crates/core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
-url.workspace = true
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
