@@ -1,0 +1,15 @@
+//! Everything the synthwaves.fm app does that is not a window: signing in, the
+//! library and media links. Knows nothing about Tauri or a desktop.
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
+
+mod client;
+mod error;
+pub mod http;
+mod session;
+mod token;
+
+pub use client::{Change, Media, Picture, Synthwaves};
+pub use error::Error;
+pub use session::{Secrets, Session};
+pub use token::Token;

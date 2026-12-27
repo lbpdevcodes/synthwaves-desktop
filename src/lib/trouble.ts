@@ -1,0 +1,23 @@
+const WORDS: Record<string, string> = {
+  wrong_password: "That email address and password don't match. Try again.",
+  too_many_tries: "Too many tries. Wait three minutes, then try again.",
+  signed_out: "Your sign-in has ended. Sign in again.",
+  offline: "Can't reach synthwaves.fm. Check your connection, then try again.",
+  not_found: "This isn't in your library any more, or its file is missing.",
+  password_store: "Your computer's password store refused. Unlock it, then try again.",
+  changed: "This playlist was changed somewhere else, so nothing was done. Here it is as it is now.",
+  unplayable: "This can't be played here. Try again, or play something else.",
+};
+
+const kindOf = (error: unknown): string =>
+  typeof error === "object" && error !== null && "kind" in error ? String(error.kind) : "";
+
+export const isSignedOut = (error: unknown): boolean => kindOf(error) === "signed_out";
+
+// The server's own words for an edit it turned down.
+const turnedDown = (error: unknown): string | null =>
+  kindOf(error) === "invalid" ? `${(error as { why: string }).why.replace(/\.$/, "")}.` : null;
+
+// What went wrong, in words that say what to do about it.
+export const wordsFor = (error: unknown): string =>
+  turnedDown(error) ?? WORDS[kindOf(error)] ?? "synthwaves.fm had a problem. Try again in a minute.";

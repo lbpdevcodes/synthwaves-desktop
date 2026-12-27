@@ -1,0 +1,129 @@
+import { useQuery } from "@tanstack/react-query";
+import { TextButton } from "../components/buttons";
+import { PlusIcon } from "../components/icons";
+import { Loaded, Note, PageTitle, Shelf } from "../components/page";
+import { SongTable } from "../components/song-table";
+import { AlbumTiles, ArtistTiles, FolderTiles, PlaylistTiles, VideoTiles } from "../components/tiles";
+import { useNewPlaylist } from "../editing/playlist-dialogs";
+import { useLibrary } from "../library";
+import { mostPlayedFirst, newestFirst, recentlyPlayedFirst } from "../orders";
+
+export function HomePage() {
+  const library = useLibrary();
+  const home = useQuery(library.home);
+  const playlists = useQuery(library.playlists);
+  const recent = recentlyPlayedFirst(playlists.data ?? []);
+  return (
+    <>
+      <PageTitle>Home</PageTitle>
+      {recent.length > 0 && (
+        <Shelf title="Playlists">
+          <PlaylistTiles items={recent} rows={1} />
+        </Shelf>
+      )}
+      <Loaded query={home} what="what you played">
+        {({ recent_songs, top_songs, continuing }) =>
+          recent_songs.length + continuing.length === 0 ? (
+            <Note>Songs you play show up here.</Note>
+          ) : (
+            <>
+              {recent_songs.length > 0 && (
+                <Shelf title="Played recently">
+                  <SongTable label="Played recently" songs={recent_songs} main={false} />
+                </Shelf>
+              )}
+              {continuing.length > 0 && (
+                <Shelf title="Continue watching">
+                  <VideoTiles items={continuing} rows={1} />
+                </Shelf>
+              )}
+              {top_songs.length > 0 && (
+                <Shelf title="Most played lately">
+                  <SongTable label="Most played lately" songs={top_songs} main={false} />
+                </Shelf>
+              )}
+            </>
+          )
+        }
+      </Loaded>
+    </>
+  );
+}
+
+export function PlaylistsPage() {
+  const playlists = useQuery(useLibrary().playlists);
+  const newPlaylist = useNewPlaylist();
+  return (
+    <>
+      <div className="flex items-start justify-between">
+        <PageTitle>Playlists</PageTitle>
+        <TextButton onClick={newPlaylist}>
+          <PlusIcon className="size-4" /> New playlist
+        </TextButton>
+      </div>
+      <Loaded query={playlists} what="your playlists">
+        {(all) =>
+          all.length ? <PlaylistTiles items={recentlyPlayedFirst(all)} main /> : <Note>No playlists yet.</Note>
+        }
+      </Loaded>
+    </>
+  );
+}
+
+export function ArtistsPage() {
+  const artists = useQuery(useLibrary().artists);
+  return (
+    <>
+      <PageTitle>Artists</PageTitle>
+      <Loaded query={artists} what="your artists">
+        {(all) => (all.length ? <ArtistTiles items={mostPlayedFirst(all)} main /> : <Note>No artists yet.</Note>)}
+      </Loaded>
+    </>
+  );
+}
+
+export function AlbumsPage() {
+  const albums = useQuery(useLibrary().albums);
+  return (
+    <>
+      <PageTitle>Albums</PageTitle>
+      <Loaded query={albums} what="your albums">
+        {(all) => (all.length ? <AlbumTiles items={newestFirst(all)} main /> : <Note>No albums yet.</Note>)}
+      </Loaded>
+    </>
+  );
+}
+
+export function VideosPage() {
+  const videos = useQuery(useLibrary().videos);
+  return (
+    <>
+      <PageTitle>Videos</PageTitle>
+      <Loaded query={videos} what="your videos">
+        {({ continuing, folders, movies }) =>
+          folders.length + movies.length === 0 ? (
+            <Note>No videos yet.</Note>
+          ) : (
+            <>
+              {continuing.length > 0 && (
+                <Shelf title="Continue watching">
+                  <VideoTiles items={continuing} rows={1} />
+                </Shelf>
+              )}
+              {folders.length > 0 && (
+                <Shelf title="Shows and collections">
+                  <FolderTiles items={folders} />
+                </Shelf>
+              )}
+              {movies.length > 0 && (
+                <Shelf title="Movies">
+                  <VideoTiles items={movies} />
+                </Shelf>
+              )}
+            </>
+          )
+        }
+      </Loaded>
+    </>
+  );
+}

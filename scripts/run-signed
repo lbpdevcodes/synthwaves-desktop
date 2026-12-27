@@ -1,0 +1,15 @@
+#!/bin/sh
+# Sign the development app before running it, so the keychain knows it again
+# after a rebuild. Without an Apple Development certificate it runs unsigned.
+program=$1
+shift
+
+if [ "$(basename "$program")" = synthwaves ]; then
+  identity=$(security find-identity -v -p codesigning | awk '/"Apple Development: / { print $2; exit }')
+  if [ -n "$identity" ]; then
+    codesign --force --sign "$identity" --identifier fm.synthwaves.desktop "$program" ||
+      echo "Couldn't sign the app, so macOS may ask about the keychain again." >&2
+  fi
+fi
+
+exec "$program" "$@"

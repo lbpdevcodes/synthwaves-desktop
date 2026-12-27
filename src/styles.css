@@ -1,0 +1,714 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "@fontsource/barlow-condensed/600.css";
+/* The web app's scheme, copied as it is. Name its roles (bg-surface, text-ink), never a color. */
+@import "./scheme.css";
+
+@layer base {
+  :root {
+    --font-body: "Figtree Variable", system-ui, sans-serif;
+    /* The setting sun, for the seek line alone. */
+    --sun: linear-gradient(180deg, var(--palette-sun), var(--palette-sunset) 55%, var(--palette-hot-pink));
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background: linear-gradient(180deg, var(--palette-midnight), var(--palette-night) 45%);
+    color: var(--color-ink);
+    font: 400 14px/1.45 var(--font-body);
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  kbd {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-interactive);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .icon-button {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+
+    &:hover:not(:disabled) {
+      background: var(--color-raised);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+    }
+  }
+
+  .play-button {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-inline: 0.25rem;
+    border-radius: 50%;
+    background: var(--color-ink);
+
+    & > svg {
+      color: var(--color-canvas);
+    }
+
+    &:hover:not(:disabled) {
+      background: var(--color-ink);
+      scale: 1.05;
+    }
+  }
+
+  .tip {
+    position: absolute;
+    z-index: 30;
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.375rem;
+    background: var(--color-raised);
+    color: var(--color-ink);
+    font: 500 13px/1.3 var(--font-body);
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+
+    & kbd {
+      color: var(--color-muted);
+    }
+
+    /* A pointer passing over means nothing yet, so the tip waits. Somebody on the keyboard asked. */
+    .icon-button:hover > & {
+      opacity: 1;
+      visibility: visible;
+      transition:
+        opacity 0.12s 0.5s,
+        visibility 0s 0.5s;
+    }
+
+    .icon-button:focus-visible > & {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+
+  .tip-above {
+    bottom: calc(100% + 6px);
+  }
+
+  .tip-below {
+    top: calc(100% + 6px);
+    left: 0;
+  }
+
+  .tip-below-left {
+    top: calc(100% + 6px);
+    right: 0;
+  }
+
+  .tip-above-right {
+    bottom: calc(100% + 6px);
+    left: 0;
+  }
+
+  .tip-left {
+    right: 0;
+    bottom: calc(100% + 6px);
+  }
+
+  .sidebar-entry {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2rem;
+    padding-inline: 0.5rem;
+    border-radius: 0.375rem;
+    color: var(--color-muted);
+
+    &:hover {
+      color: var(--color-ink);
+    }
+
+    &.active {
+      background: var(--color-raised);
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+  }
+
+  .search-field {
+    display: flex;
+    flex: 0 1 24rem;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2rem;
+    margin-left: 0.5rem;
+    padding-inline: 0.625rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    background: var(--color-canvas);
+
+    &:hover {
+      border-color: var(--color-line-strong);
+    }
+
+    &:focus-within {
+      border-color: var(--color-interactive);
+      box-shadow: 0 0 0 1px var(--color-interactive);
+    }
+
+    & input {
+      flex: 1;
+      min-width: 0;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+
+      &::placeholder {
+        color: var(--color-faint);
+      }
+
+      &::-webkit-search-cancel-button {
+        filter: grayscale(1) brightness(1.6);
+      }
+    }
+  }
+
+  .queue-panel {
+    position: relative;
+    z-index: 16;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 20rem;
+    border-left: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-canvas) 60%, transparent);
+
+    /* With no room beside the page, it lies over it. */
+    @media (width < 960px) {
+      position: absolute;
+      z-index: 20;
+      inset-block: 0;
+      right: 0;
+      background: var(--color-canvas);
+      box-shadow: -16px 0 32px rgb(0 0 0 / 0.45);
+    }
+  }
+
+  /* Songs. The table has the focus and one row in it is chosen. */
+  .song-table {
+    container-type: inline-size;
+    position: relative;
+    margin-inline: -0.5rem;
+    outline: none;
+  }
+
+  /* Its column names stay up while the songs scroll under them. */
+  .song-head {
+    position: sticky;
+    z-index: 2;
+    top: -0.5rem;
+    display: grid;
+    align-items: center;
+    gap: 0.75rem;
+    height: 2rem;
+    padding-inline: 0.5rem;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-canvas);
+    color: var(--color-muted);
+    font-size: 13px;
+
+    & button {
+      width: 100%;
+      height: 2rem;
+      text-align: left;
+      white-space: nowrap;
+
+      &:hover {
+        color: var(--color-ink);
+      }
+    }
+
+    & > :last-child button {
+      text-align: right;
+    }
+  }
+
+  .dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: min(27rem, calc(100% - 2rem));
+    margin: 18vh auto 0;
+    padding: 1.25rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
+  }
+
+  /* Return presses the one with the focus, so it always shows. */
+  .dialog button:focus {
+    outline: 2px solid var(--color-interactive);
+    outline-offset: 2px;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.25rem;
+
+    & > span {
+      font-size: 0.8125rem;
+      color: var(--color-muted);
+    }
+
+    & input {
+      height: 2.25rem;
+      padding-inline: 0.625rem;
+      border: 1px solid var(--color-line-strong);
+      border-radius: 0.375rem;
+      background: var(--color-canvas);
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  }
+
+  /* How an edit went, over the foot of the page. */
+  .said {
+    position: fixed;
+    z-index: 45;
+    bottom: 5.75rem;
+    left: 50%;
+    max-width: min(36rem, calc(100% - 2rem));
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.5rem;
+    background: var(--color-raised-strong);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+    transform: translateX(-50%);
+
+    &[role="alert"] {
+      border-color: var(--color-danger-line);
+      background: var(--color-danger-soft);
+    }
+  }
+
+  .menu {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    padding: 0.25rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.5rem;
+    background: var(--color-raised);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+
+    & kbd {
+      margin-left: auto;
+      padding-left: 1.5rem;
+      opacity: 0.7;
+    }
+
+    & button {
+      display: flex;
+      padding: 0.3125rem 0.625rem;
+      border-radius: 0.25rem;
+      outline: none;
+      text-align: left;
+
+      &:focus {
+        background: var(--color-primary);
+        color: var(--color-on-primary);
+      }
+    }
+
+    /* Room for the mark, whether or not it's there. */
+    & [role="menuitemradio"] {
+      padding-left: 1.75rem;
+    }
+
+    & [aria-checked="true"]::before {
+      position: absolute;
+      margin-left: -1.125rem;
+      content: "✓";
+    }
+
+    & .menu-apart {
+      position: relative;
+      margin-top: 0.5625rem;
+
+      &::before {
+        position: absolute;
+        inset: -0.3125rem 0.375rem auto;
+        border-top: 1px solid var(--color-line-strong);
+        content: "";
+      }
+    }
+  }
+
+  .finder {
+    width: min(36rem, calc(100% - 2rem));
+    margin: 12vh auto 0;
+    overflow: hidden;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
+
+    & input {
+      width: 100%;
+      height: 3rem;
+      padding-inline: 1rem;
+      outline: none;
+      font-size: 1.0625rem;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    & ul {
+      max-height: 50vh;
+      overflow-y: auto;
+      padding: 0 0.375rem 0.375rem;
+    }
+
+    & li {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      height: 2.25rem;
+      padding-inline: 0.625rem;
+      border-radius: 0.375rem;
+
+      &[aria-selected="true"] {
+        background: var(--color-raised-strong);
+      }
+    }
+
+    & p {
+      padding: 0 1rem 1rem;
+      color: var(--color-muted);
+    }
+  }
+
+  /* Where the dragged rows would go. */
+  .drop-line {
+    position: absolute;
+    z-index: 2;
+    inset-inline: 0;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: var(--color-interactive);
+    pointer-events: none;
+  }
+
+  .song-row {
+    position: absolute;
+    inset-inline: 0;
+    display: grid;
+    align-items: center;
+    gap: 0.75rem;
+    padding-inline: 0.5rem;
+    border-radius: 0.375rem;
+
+    &:hover {
+      background: color-mix(in srgb, var(--color-raised) 60%, transparent);
+    }
+
+    &[aria-selected="true"] {
+      background: var(--color-raised);
+    }
+
+    .song-table:focus-visible &[aria-selected="true"] {
+      background: var(--color-raised-strong);
+      box-shadow: inset 0 0 0 1px var(--color-interactive);
+    }
+
+    &[aria-current="true"] .font-medium {
+      color: var(--color-primary-strong);
+    }
+
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+    }
+  }
+
+  .songs-full :is(.song-row, .song-head) {
+    grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 3.5rem;
+  }
+
+  @container (width < 600px) {
+    .songs-full :is(.song-row, .song-head) {
+      grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 3fr) 3.5rem;
+
+      /* The album. Its link is also on the player's cover once the song plays. */
+      & > :nth-child(4) {
+        display: none;
+      }
+    }
+  }
+
+  .songs-numbered .song-row {
+    grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 3fr) 3.5rem;
+  }
+
+  .songs-narrow .song-row {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 2.75rem;
+    line-height: 1.3;
+  }
+
+  .song-lead {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+  }
+
+  .song-play {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 0.125rem;
+    background: var(--color-raised);
+    opacity: 0;
+
+    .song-row:hover & {
+      opacity: 1;
+    }
+  }
+
+  .tile {
+    position: relative;
+
+    & > a:hover {
+      filter: brightness(1.12);
+    }
+  }
+
+  /* Over the picture's corner: a square's foot is above the two lines of words. */
+  .tile-play {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 3.5rem;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    opacity: 0;
+
+    &:hover {
+      background: var(--color-primary-hover);
+    }
+
+    .tile:hover & {
+      opacity: 1;
+    }
+  }
+
+  .bar-horizon {
+    position: absolute;
+    z-index: 35;
+    top: -8px;
+    left: 0;
+  }
+
+  /* The window above the player. The sun in it sets behind the player's own line. */
+  .now-playing {
+    position: absolute;
+    z-index: 15;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--backdrop-hero);
+  }
+
+  .sky {
+    container-type: size;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Its lower half has the slats of a synthwave sun. */
+  .sun {
+    --size: min(94cqh, 82cqw);
+    position: absolute;
+    bottom: 0;
+    left: calc(50% - var(--size) / 2);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    overflow: hidden;
+    transform: translateY(calc(var(--set) * 50%));
+    mask-image: linear-gradient(
+      #000 62%,
+      transparent 62% 63%,
+      #000 63% 70%,
+      transparent 70% 71.5%,
+      #000 71.5% 78%,
+      transparent 78% 80%,
+      #000 80% 86%,
+      transparent 86% 88.5%,
+      #000 88.5% 93%,
+      transparent 93% 96%,
+      #000 96%
+    );
+  }
+
+  .film {
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    background: var(--color-media);
+    color: var(--color-on-media);
+    outline: none;
+  }
+
+  /* Dark behind the words, whatever the picture is. */
+  .film-top,
+  .film-foot {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-inline: 1rem;
+  }
+
+  .film-top {
+    min-height: 3.25rem;
+    padding-block: 0.375rem 1.5rem;
+    background: linear-gradient(rgb(0 0 0 / 0.8), transparent);
+  }
+
+  .film-foot {
+    flex-wrap: wrap;
+    margin-top: auto;
+    padding-block: 1.5rem 0.75rem;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.85));
+
+    & .icon-button {
+      color: var(--color-on-media);
+    }
+  }
+
+  .season {
+    display: flex;
+    align-items: center;
+    height: 2rem;
+    padding-inline: 0.75rem;
+    border-radius: 0.375rem;
+    color: var(--color-muted);
+
+    &:hover {
+      color: var(--color-ink);
+    }
+
+    &:has(:checked) {
+      background: var(--color-raised);
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--color-interactive);
+    }
+  }
+
+  /* The horizon. 2 px to look at and 16 px to press, half of it above the player bar. */
+  .horizon {
+    --x: calc(var(--at) * 100%);
+    display: block;
+    width: 100%;
+    height: 16px;
+    margin: 0;
+    appearance: none;
+    background:
+      linear-gradient(90deg, var(--palette-orchid), var(--color-primary-strong)) 0 50% / var(--x) 2px no-repeat,
+      linear-gradient(var(--color-line-strong), var(--color-line-strong)) 0 50% / 100% 1px no-repeat;
+
+    &:hover {
+      background-size:
+        var(--x) 4px,
+        100% 2px;
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--sun);
+      box-shadow: 0 0 14px 2px color-mix(in srgb, var(--palette-hot-pink) 70%, transparent);
+    }
+
+    &:hover::-webkit-slider-thumb,
+    &:focus-visible::-webkit-slider-thumb {
+      width: 18px;
+      height: 18px;
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      &::-webkit-slider-thumb {
+        outline: 2px solid var(--color-interactive);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .volume {
+    width: 6rem;
+    height: 1.5rem;
+    margin: 0;
+    appearance: none;
+    background:
+      linear-gradient(var(--color-ink), var(--color-ink)) 0 50% / calc(var(--at) * 100%) 3px no-repeat,
+      linear-gradient(var(--color-line-strong), var(--color-line-strong)) 0 50% / 100% 3px no-repeat;
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--color-ink);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0s !important;
+  }
+}

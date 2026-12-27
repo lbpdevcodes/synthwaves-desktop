@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the app's own window may do.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-change",
+    "allow-read",
+    "allow-sign-in",
+    "allow-sign-out",
+    "allow-signed-in",
+    "allow-stream",
+    "allow-subtitles"
+  ]
+}

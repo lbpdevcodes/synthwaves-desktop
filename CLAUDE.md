@@ -1,0 +1,123 @@
+# synthwaves-tauri
+
+synthwaves.fm for macOS, Windows and Linux: a Tauri 2 app that replaces the Swift
+Mac app. The API is `../synthwaves-api`, public as
+https://github.com/lbpdevcodes/synthwaves.
+
+## Project management
+
+The maintainer's board and working rules live outside this repo. On a machine without
+them, the import below is skipped.
+
+@~/software/synthwaves-ops/desktop/CLAUDE.md
+
+- Commits and code comments name cards as `SYN-n`. The board is private.
+- Put no account detail or other private fact in this repo.
+
+## Commands
+
+```bash
+npm run tauri dev                  # the app, on the real synthwaves.fm
+VITE_SCENES=1 npm run tauri dev    # the same window on the pretend server: no account, nothing written
+VITE_SCENES=1 npx vite             # the page alone on http://localhost:1450, for any browser, a hidden one too
+npm test                           # the page, in jsdom
+cargo test --workspace             # the core and the shell
+npm run check && npm run lint      # types; Prettier, ESLint, rustfmt and Clippy
+npm run tauri build                # installers for this system
+```
+
+There is no staging server: the real one is the user's own library. Try things on
+the pretend server first.
+
+## Architecture
+
+- **`crates/core`** knows synthwaves.fm and nothing of Tauri, so a phone app can use
+  it: signing in (`POST /session`), the session, `/web/*`, media links and covers.
+  Its tests run against a pretend server (`tests/support`).
+  - The session goes only to `/web/…` on the home server. `in_library` checks the
+    address after it is joined.
+  - `/api/v1` takes a token, not the session. The core trades one for the other, keeps the
+    token in memory, and lets the page reach only what it edits (`EDITABLE`). The rest of
+    `/api/v1` hands out secrets.
+  - `Http` never follows a redirect: where a song's redirect leads is the answer.
+    Every write sends `Origin`, which the server's `csrf()` asks for.
+- **`src-tauri`** is the window, the menu, the password store, covers and commands. A
+  command is named in three places: `main.rs`, `build.rs`, `capabilities/main.json`.
+- **`src`** is the page (React). `lib/server.ts` says what it needs from outside,
+  `lib/tauri.ts` is the only file that talks to Tauri, and `scenes/fake.ts` is the
+  pretend server.
+  - The page never holds the session or a password after sign-in.
+  - `player/deck.ts` works the one `<audio>` element. A song's link lasts five
+    minutes, so it is asked for when the song is to be heard, and again, from the
+    same place, when it runs out.
+  - `frame/` is the window: sidebar, toolbar, queue and player bar. `useActions` in
+    `frame.tsx` is the one list of what a key or a menu item does. A new action is
+    named in `lib/shortcuts.ts`, there, and in `src-tauri/src/menu.rs`.
+  - Keys: each page has one `main` list, which takes the focus when it opens. A list
+    or grid is one Tab stop, and the arrows move inside it (`components/song-table.tsx`,
+    `components/tile-grid.tsx`). A field somebody types in keeps its keys.
+  - An open video (`pages/video.tsx`, `player/use-film.ts`) takes the keys, the menu's Play,
+    Next and Previous, and the media keys until it closes (`player/film-controls.ts`). Its
+    place is saved every ten seconds, on pause and on close. Quitting while it plays can
+    lose up to ten seconds. The music's volume is the video's too.
+    `player/full-screen.tsx` sits in the frame, so the next episode keeps the whole screen.
+  - Now Playing (`frame/now-playing.tsx`, ⌘0 or the cover) lies over the page, above the
+    player bar, whose seek line is its horizon. Going anywhere closes it.
+  - `lists/` is what a song list can do, as plain logic: sort, choose several rows, find
+    by letters, match what is typed in ⌘K (`frame/jump.tsx`). A right click opens
+    `components/song-menu.ts`, which acts on every chosen song.
+  - `editing/` changes the library through `/api/v1`. `over-the-page.tsx` holds the one dialog
+    that is open and the word that says how an edit went. A playlist's songs are moved and
+    taken out by entry (`entries.ts`), never by song, since a playlist can hold one twice. The
+    entries are read first and must match what is shown, or nothing is done. Edits made while
+    one is on its way go together after it (`playlist-rows.ts`).
+  - `frame/places.ts` remembers each page's scroll, chosen rows and order, so Back finds them.
+    `main` is keyed by path, because a new list would otherwise inherit the old scroll.
+  - The queue, pins, volume, repeat and sidebar width are kept in localStorage.
+  - The other modules in `player/`, and `scheme.css`, came from `../synthwaves-api/web`.
+
+## Found out on a Mac (SYN-192)
+
+- `navigator.mediaSession` in the web view reaches Now Playing and the media keys,
+  hidden window included. No Rust code is needed for them.
+- Music plays on, and moves to the next song, with the window hidden. Timers in a
+  hidden page slow to about one every three seconds.
+- WebKit leaves a `<track>` that a script added switched off, `default` or not: set
+  its `mode`.
+- macOS ignores media commands sent by a script (`MRMediaRemoteSendCommand`). Test
+  with real key events, and a native player as a control.
+
+## Found out while building the frame (SYN-193)
+
+- StrictMode runs every effect's clean-up once at the start, in dev only. A router
+  disposed there never hears Back. The tests mount the app in StrictMode too.
+- jsdom draws every row at once, where a real page draws them after it is measured.
+  Check focus and scrolling in WebKit as well.
+- Music plays on, and moves to the next song, with another app in front.
+- Real keys sent to the app arrive only while its window is in front.
+
+## Traps
+
+- Playwright's WebKit is close to a Mac's web view, but has no menu bar, no Tauri and
+  no media keys.
+
+- Windows and Linux have never been run. Linux was built and tested in a Debian
+  container. Windows has not been compiled yet: CI is set up but has not started.
+- The bundle id is `fm.synthwaves.desktop` while the Swift app is still in use. The
+  release that replaces it takes over the Swift app's id (SYN-190, step 6).
+- Port 1450, because 1430 is another project's.
+
+## Found out while building the video player (SYN-197)
+
+- WebKit sends a `timeupdate` at 0 while a renewed link loads. Taken as the place, it
+  would start the video over and save that.
+- WebKit on a Mac doesn't focus a button when it is clicked, but other web views do. A
+  control that hides then takes the focus with it, so the video takes it back.
+
+## Found out while building the editing (SYN-198)
+
+- Tab in WebKit on a Mac passes over buttons, so a dialog moves the focus itself.
+- `cancelQueries` puts the old data back a moment later. Pass `revert: false` when new data
+  is written straight after it.
+- Rows are dragged with mouse events. A row's `mousedown` is prevented, to keep the focus on
+  its table, and an HTML drag would never start.
