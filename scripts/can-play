@@ -1,0 +1,25 @@
+#!/bin/bash
+# scripts/can-play <AppImage>: fails unless the AppImage carries what WebKit plays music and videos with.
+# WebKitGTK plays through GStreamer's plugins, and looks for them where Ubuntu keeps them. On another system
+# it finds none but the AppImage's own, and without an audio sink the whole page crashes at the first song.
+set -euo pipefail
+
+app=$(realpath "$1")
+room=$(mktemp -d)
+trap 'rm -rf "$room"' EXIT
+cd "$room"
+"$app" --appimage-extract > /dev/null
+
+missing=()
+# In turn: the player, the audio sinks, MP3, FLAC, Opus, MP4 and what decodes AAC and H.264.
+for plugin in playback autodetect pulseaudio mpg123 flac opus isomp4 libav; do
+  [ -f "squashfs-root/usr/lib/gstreamer-1.0/libgst$plugin.so" ] || missing+=("$plugin")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "$(basename "$app") can't play everything. GStreamer plugins it lacks: ${missing[*]}" >&2
+  exit 1
+fi
+if ! grep -qs GST_PLUGIN_SYSTEM_PATH_1_0 squashfs-root/apprun-hooks/*; then
+  echo "$(basename "$app") has GStreamer's plugins but never points GStreamer at them" >&2
+  exit 1
+fi

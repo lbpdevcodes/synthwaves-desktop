@@ -135,6 +135,9 @@ the pretend server first.
   Restart to update (`frame/update-offer.tsx`), which is there signed out too, since an
   update may be what mends signing in.
 - A `.deb` or `.rpm` is updated by hand. On Linux only the AppImage updates itself.
+- The AppImage carries GStreamer's plugins (`bundleMediaFramework`), taken from what the release
+  machine has installed. Without them WebKit crashes at the first song on any system that isn't laid
+  out like Ubuntu. `scripts/can-play` checks for them before anything is published.
 - The secrets belong to the `release` environment, which only `main` can use.
 - Losing the update key means installed copies can never be updated again.
 
