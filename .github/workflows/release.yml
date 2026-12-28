@@ -51,11 +51,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The AppImage takes every GStreamer plugin that is installed here (bundleMediaFramework).
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev patchelf xdg-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev patchelf xdg-utils \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -93,6 +95,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build -- ${{ matrix.args }} --config release.json
+      - name: Can the AppImage play music?
+        if: runner.os == 'Linux'
+        run: scripts/can-play target/release/bundle/appimage/*.AppImage
       # Without the secrets Tauri builds an unsigned app and says nothing, so ask macOS itself.
       - name: Would another Mac open it?
         if: runner.os == 'macOS'
