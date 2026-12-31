@@ -18,13 +18,13 @@ export function NowPlaying({ besideQueue, onClose }: { besideQueue: boolean; onC
   if (!track) return null;
   const set = duration ? Math.min(current / duration, 1) : 0;
   return (
-    <section aria-label="Now Playing" className={`now-playing ${besideQueue ? "right-80" : ""}`}>
-      <header data-tauri-drag-region className="flex h-13 shrink-0 items-center justify-end px-4">
+    <section aria-label="Now Playing" className={`now-playing ${besideQueue ? "right-80 compact:right-0" : ""}`}>
+      <header data-tauri-drag-region className="bar-top flex shrink-0 items-center justify-end px-4">
         <IconButton label="Close Now Playing" action="now_playing" tip="below-left" onClick={onClose}>
           <CloseIcon />
         </IconButton>
       </header>
-      <div className="shrink-0 px-16 pb-6 text-center">
+      <div className="shrink-0 px-16 pb-6 text-center compact:px-6">
         <p className="truncate font-display text-4xl/12 font-semibold">{track.title}</p>
         <p className="truncate text-lg text-muted">{track.artist}</p>
       </div>

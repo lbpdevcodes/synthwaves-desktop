@@ -1,3 +1,4 @@
+import { isHandheld } from "./lib/platform";
 import type { ListedTrack } from "./player/queue";
 
 const NUMBER = new Intl.NumberFormat("en-US");
@@ -18,3 +19,12 @@ export const songsAndLength = (songs: ListedTrack[]): string =>
 // "340 MB", "1.2 GB": what files take, as the system counts it.
 export const room = (bytes: number): string =>
   bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${NUMBER.format(Math.max(1, Math.round(bytes / 1e6)))} MB`;
+
+export const THIS_DEVICE = isHandheld
+  ? /iPhone/.test(navigator.userAgent)
+    ? "this iPhone"
+    : "this iPad"
+  : "this computer";
+
+// What opens a thing's menu.
+export const MENU_PRESS = isHandheld ? "Hold" : "Right-click";

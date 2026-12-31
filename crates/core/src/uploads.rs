@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use tokio::sync::Notify;
 
+use crate::shelf::discard;
 use crate::song_file::{SongFile, name_of};
 use crate::storage::Storage;
 use crate::store::Stored;
@@ -40,6 +41,8 @@ struct Line {
     last_id: u64,
     running: bool,
     stopped: bool,
+    /// Whether the app came back since the one on its way set out. Its line may be dead without a word.
+    woke: bool,
 }
 
 /// Cloudflare takes at most 100 MB in one request on its Free and Pro plans.
@@ -53,6 +56,7 @@ pub struct Uploads {
     site: Arc<Synthwaves>,
     storage: Arc<dyn Storage>,
     most_at_once: u64,
+    copies: bool,
     line: Mutex<Line>,
     stop: Notify,
     hear: Box<Hear>,
@@ -69,6 +73,7 @@ impl Uploads {
             site,
             storage,
             most_at_once: MOST_AT_ONCE,
+            copies: false,
             line: Mutex::default(),
             stop: Notify::new(),
             hear: Box::new(hear),
@@ -82,6 +87,13 @@ impl Uploads {
             most_at_once: bytes,
             ..self
         }
+    }
+
+    /// The files are copies made for the app alone, so each is deleted once it
+    /// is filed or given up.
+    #[must_use]
+    pub fn of_copies(self) -> Self {
+        Self { copies: true, ..self }
     }
 
     pub fn all(&self) -> Vec<Upload> {
@@ -114,13 +126,25 @@ impl Uploads {
 
     /// Puts what failed back in the line, and lets a stopped one go on.
     pub fn retry(&self) {
+        self.line().stopped = false;
+        self.put_back(|_| true);
+    }
+
+    /// The app is back from where the system lets nothing run, and cuts every
+    /// line. What that ended goes on, and what somebody stopped doesn't.
+    pub fn woke(&self) {
+        self.line().woke = true;
+        self.put_back(|error| *error == Error::Offline);
+    }
+
+    /// Those that failed like this wait again.
+    fn put_back(&self, like_this: impl Fn(&Error) -> bool) {
         let mut line = self.line();
-        line.stopped = false;
         let mut again = Vec::new();
-        for row in &mut line.rows {
-            if matches!(row.upload.progress, Progress::Failed { .. }) {
-                row.upload.progress = Progress::Waiting;
-                again.push(row.upload.clone());
+        for Row { upload, .. } in &mut line.rows {
+            if matches!(&upload.progress, Progress::Failed { error } if like_this(error)) {
+                upload.progress = Progress::Waiting;
+                again.push(upload.clone());
             }
         }
         let going = line.running;
@@ -137,7 +161,15 @@ impl Uploads {
     /// Gives them all up. When somebody signs out, the next person's library is not theirs.
     pub fn forget(&self) {
         self.stop();
-        self.line().rows.clear();
+        for row in std::mem::take(&mut self.line().rows) {
+            self.done_with(&row.path);
+        }
+    }
+
+    fn done_with(&self, file: &Path) {
+        if self.copies {
+            discard(file);
+        }
     }
 
     /// Sends what waits, and what is added meanwhile. A second call leaves it
@@ -158,7 +190,7 @@ impl Uploads {
                 return;
             };
             tokio::select! {
-                sent = self.send(id, path, stored) => self.finish(id, sent),
+                sent = self.send(id, path.clone(), stored) => self.finish(id, &path, sent),
                 () = stop => self.tell(id, Progress::Waiting),
             }
         }
@@ -174,6 +206,7 @@ impl Uploads {
         };
         let next = waiting.map(|row| (row.upload.id, row.path.clone(), row.stored.clone()));
         line.running = next.is_some();
+        line.woke = false;
         next
     }
 
@@ -196,14 +229,14 @@ impl Uploads {
         self.site.file(&song, &stored).await
     }
 
-    fn finish(&self, id: u64, sent: Result<bool, Error>) {
+    fn finish(&self, id: u64, path: &Path, sent: Result<bool, Error>) {
         match sent {
-            Ok(created) => self.tell(
-                id,
-                Progress::Done {
-                    already_there: !created,
-                },
-            ),
+            Ok(created) => {
+                self.done_with(path);
+                let already_there = !created;
+                self.tell(id, Progress::Done { already_there });
+            }
+            Err(Error::Offline) if self.line().woke => self.tell(id, Progress::Waiting),
             Err(error) => {
                 match error {
                     // It may be the stored file that was refused, so the next try starts over.

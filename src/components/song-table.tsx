@@ -1,9 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { useKeptHere } from "../frame/places";
 import { useListPlace } from "../frame/scroller";
-import { isMac } from "../lib/platform";
+import { hasCommandKey } from "../lib/platform";
+import { useCompact, useTouch } from "../lib/window";
 import { useAddToPlaylist } from "../editing/playlist-dialogs";
 import { useSongDialogs } from "../editing/song-dialogs";
 import { movedTo, placeAfterStep } from "../lists/moving";
@@ -15,12 +16,17 @@ import { usePlayer } from "../player/player";
 import { playFrom, type ListedTrack } from "../player/queue";
 import { Cover } from "./cover";
 import { DownloadMark } from "./download";
-import { PlayIcon } from "./icons";
+import { GripIcon, MoreIcon, PlayIcon } from "./icons";
 import { Menu, type MenuPlace } from "./menu";
 import { useSongMenu } from "./song-menu";
+import { useLongPress } from "./use-long-press";
 import { useRowDrag } from "./use-row-drag";
 
 const ROW = 36;
+const NARROW_ROW = 48;
+// Room for a finger, and for one line or two.
+const TOUCH_ROW = 44;
+const NARROW_TOUCH_ROW = 52;
 const HEAD = 32;
 
 type Row = Omit<ListedTrack, "has_audio"> & { has_audio?: boolean };
@@ -32,13 +38,13 @@ const COLUMNS: { by: Column; name: string }[] = [
   { by: "duration", name: "Time" },
 ];
 
-// Songs as rows: a click chooses one, and a double click or Return plays the list from it. The table
+// Songs as rows: a click chooses one, and a double click, a finger's tap or Return plays the list from it. The table
 // itself has the focus, and says which row is chosen, so the arrows work in a list of any length.
 export function SongTable({
   label,
   songs: given,
   numbered = false,
-  narrow = false,
+  narrow: beside = false,
   current,
   onPlay,
   main = true,
@@ -66,6 +72,9 @@ export function SongTable({
   // Whether it says which songs are on this computer. In a list of just those it says nothing.
   marks?: boolean;
 }) {
+  const touch = useTouch();
+  const compact = useCompact();
+  const narrow = beside || compact;
   const player = usePlayer();
   const menuFor = useSongMenu();
   const addToPlaylist = useAddToPlaylist();
@@ -87,7 +96,7 @@ export function SongTable({
   const [menu, setMenu] = useState<MenuPlace | null>(null);
 
   const { top, scroller } = useListPlace(body);
-  const height = narrow ? 48 : ROW;
+  const height = touch ? (narrow ? NARROW_TOUCH_ROW : TOUCH_ROW) : narrow ? NARROW_ROW : ROW;
   const rows = useVirtualizer({
     count: songs.length,
     getScrollElement: () => scroller,
@@ -100,9 +109,9 @@ export function SongTable({
 
   const takeFocus = () => table.current?.focus({ preventScroll: true });
   useEffect(() => {
-    // Not from under somebody typing in the search field.
-    if (main && !document.activeElement?.matches("input")) takeFocus();
-  }, [main]);
+    // Not from under somebody typing in the search field. A finger needs no focus, and would see its ring.
+    if (main && !touch && !document.activeElement?.matches("input")) takeFocus();
+  }, [main, touch]);
   useEffect(() => {
     if (scroller && cameFor >= 0) rows.scrollToIndex(cameFor);
     // Once, when there is something to scroll.
@@ -143,6 +152,7 @@ export function SongTable({
     if (!selection.rows.has(index)) setSelection(only(index));
     setMenu(place);
   };
+  const press = useLongPress(openMenu);
   const onKeyDown = useRowKeys({
     names: () => songs.map(({ title }) => title),
     selection,
@@ -161,12 +171,13 @@ export function SongTable({
     },
   });
   const onMouseDown = (event: MouseEvent, index: number) => {
-    if (event.button !== 0) return;
+    // A finger's tap sends one too, and its click plays.
+    if (event.button !== 0 || touch) return;
     // The table keeps the focus, and with it the arrows, when a link in the row is pressed.
     event.preventDefault();
     takeFocus();
     if (event.shiftKey) setSelection(extendTo(selection, index));
-    else if (isMac ? event.metaKey : event.ctrlKey) setSelection(toggled(selection, index));
+    else if (hasCommandKey ? event.metaKey : event.ctrlKey) setSelection(toggled(selection, index));
     // On a Mac, Control and a click is a right click.
     else if (!event.ctrlKey) {
       // Several chosen rows are dragged together, so choosing one of them waits for the button to come up.
@@ -174,6 +185,12 @@ export function SongTable({
       if (!together) setSelection(only(index));
       if (canMove) drag.start(event.clientY, () => together && setSelection(only(index)));
     }
+  };
+
+  const startMove = (event: PointerEvent, index: number) => {
+    event.stopPropagation();
+    setSelection(only(index));
+    drag.start(event.clientY, () => undefined, "pointer");
   };
 
   const columns = narrow ? "narrow" : numbered ? "numbered" : "full";
@@ -190,7 +207,7 @@ export function SongTable({
         if (event.target === table.current && selection.at < 0 && songs.length) setSelection(only(0));
       }}
       onKeyDown={(event) => event.target === table.current && onKeyDown(event)}
-      className={`song-table songs-${columns}`}
+      className={`song-table songs-${columns} ${touch ? "songs-touch" : ""}`}
     >
       {sorts && (
         <div role="row" className="song-head">
@@ -198,6 +215,7 @@ export function SongTable({
           {COLUMNS.map(({ by, name }) => (
             <Heading key={by} name={name} way={sort?.by === by ? sort : null} onClick={() => sortBy(by)} />
           ))}
+          {touch && <span className="song-tools" />}
         </div>
       )}
       <div ref={body} role="presentation" className="relative" style={{ height: rows.getTotalSize() }}>
@@ -214,7 +232,9 @@ export function SongTable({
               aria-current={isCurrent || undefined}
               aria-disabled={song.has_audio === false || undefined}
               onMouseDown={(event) => onMouseDown(event, index)}
-              onDoubleClick={() => play(index)}
+              onDoubleClick={() => touch || play(index)}
+              onClick={() => touch && play(index)}
+              onPointerDown={(event) => press(event, index)}
               onContextMenu={(event) => {
                 event.preventDefault();
                 openMenu(index, { x: event.clientX, y: event.clientY });
@@ -222,7 +242,7 @@ export function SongTable({
               className="song-row"
               style={{ top: start - top, height }}
             >
-              <Lead song={song} number={numbered ? index + 1 : null} onPlay={() => play(index)} />
+              <Lead song={song} number={numbered ? index + 1 : null} onPlay={touch ? undefined : () => play(index)} />
               <Cell>
                 <span className="flex items-center gap-1.5">
                   <span data-title className="min-w-0 truncate font-medium">
@@ -234,19 +254,24 @@ export function SongTable({
               </Cell>
               {columns !== "narrow" && (
                 <Cell quiet>
-                  <Going to={`/artists/${song.artist_id}`}>{song.artist}</Going>
+                  {touch ? song.artist : <Going to={`/artists/${song.artist_id}`}>{song.artist}</Going>}
                 </Cell>
               )}
               {columns === "full" && (
-                <Cell quiet>
-                  <Going to={`/albums/${song.album_id}`}>{song.album}</Going>
-                </Cell>
+                <Cell quiet>{touch ? song.album : <Going to={`/albums/${song.album_id}`}>{song.album}</Going>}</Cell>
               )}
               <Cell quiet>
                 <span className="block text-right tabular-nums">
                   {song.has_audio === false ? "No file" : clock(song.duration ?? 0)}
                 </span>
               </Cell>
+              {touch && (
+                <Tools
+                  title={song.title}
+                  onMenu={(place) => openMenu(index, place)}
+                  onMove={canMove ? (event) => startMove(event, index) : undefined}
+                />
+              )}
             </div>
           );
         })}
@@ -303,7 +328,7 @@ const Going = ({ to, children }: { to: string; children: ReactNode }) => (
 );
 
 // The number or the cover, which turns into Play under the mouse.
-function Lead({ song, number, onPlay }: { song: Row; number: number | null; onPlay(): void }) {
+function Lead({ song, number, onPlay }: { song: Row; number: number | null; onPlay?(): void }) {
   return (
     <span role="gridcell" className="song-lead">
       {number === null ? (
@@ -311,10 +336,47 @@ function Lead({ song, number, onPlay }: { song: Row; number: number | null; onPl
       ) : (
         <span className="text-muted tabular-nums">{number}</span>
       )}
-      {song.has_audio !== false && (
+      {onPlay && song.has_audio !== false && (
         <button type="button" tabIndex={-1} aria-label={`Play ${song.title}`} onClick={onPlay} className="song-play">
           <PlayIcon className="size-4" />
         </button>
+      )}
+    </span>
+  );
+}
+
+// What a mouse finds by a right click and by dragging, for a finger to see. A press here is not the row's.
+function Tools({
+  title,
+  onMenu,
+  onMove,
+}: {
+  title: string;
+  onMenu(place: MenuPlace): void;
+  onMove?(event: PointerEvent): void;
+}) {
+  return (
+    <span
+      role="gridcell"
+      className="song-tools"
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`More for ${title}`}
+        onClick={(event) => {
+          const { right, bottom } = event.currentTarget.getBoundingClientRect();
+          onMenu({ x: right, y: bottom });
+        }}
+      >
+        <MoreIcon />
+      </button>
+      {onMove && (
+        <span role="img" aria-label={`Move ${title}`} className="song-handle" onPointerDown={onMove}>
+          <GripIcon />
+        </span>
       )}
     </span>
   );

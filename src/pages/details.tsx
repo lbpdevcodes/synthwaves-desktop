@@ -18,7 +18,7 @@ import { isOwn, type OwnId } from "../editing/playlists";
 import { usePins } from "../frame/pins";
 import { useLibrary } from "../library";
 import type { ListedTrack } from "../player/queue";
-import { counted, songsAndLength } from "../words";
+import { counted, MENU_PRESS, songsAndLength } from "../words";
 
 const PICTURE = "size-40 rounded-xl shadow-xl shadow-media/40";
 
@@ -92,7 +92,7 @@ export function PlaylistPage() {
             }
           />
           {!tracks.length ? (
-            <Note>No songs in this playlist yet. Right-click a song anywhere to add it.</Note>
+            <Note>No songs in this playlist yet. {MENU_PRESS} a song anywhere to add it.</Note>
           ) : isOwn(id) ? (
             <OwnSongs key={id} id={id} name={name} tracks={tracks} />
           ) : (

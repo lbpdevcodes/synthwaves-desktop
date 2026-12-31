@@ -1,3 +1,5 @@
+import { THIS_DEVICE } from "../words";
+
 const WORDS: Record<string, string> = {
   not_an_address: "That isn't an address the app can use. Type one like music.example.com.",
   not_a_server: "There's no synthwaves server at that address. Check it, then try again.",
@@ -7,7 +9,7 @@ const WORDS: Record<string, string> = {
   offline: "Can't reach your server. Check its address and your connection, then try again.",
   not_found: "This isn't in your library any more, or its file is missing.",
   password_store: "Your computer's password store refused. Unlock it, then try again.",
-  no_room: "This couldn't be kept on this computer. Check that its disk has room, then try again.",
+  no_room: `This couldn't be kept on ${THIS_DEVICE}. Check that its disk has room, then try again.`,
   file_gone: "This file isn't where it was. Choose it again.",
   file_locked: "Your computer won't let the app read this file.",
   not_music: "This isn't music this app can read. It takes MP3, FLAC, M4A, AAC, OGG, Opus and WAV.",

@@ -3,7 +3,8 @@ import { Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { useOverThePage, OverThePageProvider } from "../editing/over-the-page";
 import { useNewPlaylist } from "../editing/playlist-dialogs";
 import { useServer } from "../lib/context";
-import { isMac } from "../lib/platform";
+import { hasCommandKey } from "../lib/platform";
+import { useCompact } from "../lib/window";
 import { isYesOrNo, useKept } from "../lib/preference";
 import { actionFor, focusOf, type Action } from "../lib/shortcuts";
 import { useOpenFilm } from "../player/film-controls";
@@ -18,6 +19,7 @@ import { PlayerBar } from "./player-bar";
 import { QueuePanel } from "./queue-panel";
 import { ScrollerProvider } from "./scroller";
 import { PLACES, Sidebar } from "./sidebar";
+import { Tabs } from "./tabs";
 import { Toolbar } from "./toolbar";
 import { Uploads } from "./uploads";
 
@@ -25,7 +27,8 @@ const VOLUME_STEP = 0.1;
 // These open something of their own, so a question in the way goes.
 const OPENS = ["jump", "search", "queue", "now_playing", "new_playlist", "upload", "upload_folder"];
 
-// The window: the sidebar, search always on top, the page, the queue beside it and the player below.
+// The window: the sidebar, search always on top, the page, the queue beside it and the player below. A
+// phone has tabs at the foot in place of the sidebar, and the queue lies over the page.
 export function Frame({ onSignOut }: { onSignOut(): void }) {
   return (
     <PinsProvider>
@@ -39,7 +42,10 @@ export function Frame({ onSignOut }: { onSignOut(): void }) {
 function Window({ onSignOut }: { onSignOut(): void }) {
   const search = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState<HTMLElement | null>(null);
-  const [queueShown, showQueue] = useKept("queue-shown", false, isYesOrNo);
+  const compact = useCompact();
+  const [queueBeside, showQueueBeside] = useKept("queue-shown", false, isYesOrNo);
+  const [queueOver, showQueueOver] = useState(false);
+  const [queueShown, showQueue] = compact ? [queueOver, showQueueOver] : [queueBeside, showQueueBeside];
   const [nowPlaying, showNowPlaying] = useState(false);
   const [jumping, setJumping] = useState(false);
   const newPlaylist = useNewPlaylist();
@@ -64,7 +70,10 @@ function Window({ onSignOut }: { onSignOut(): void }) {
 
   const { pathname, key } = useLocation();
   // Going anywhere shows the page gone to.
-  useEffect(() => showNowPlaying(false), [key]);
+  useEffect(() => {
+    showNowPlaying(false);
+    showQueueOver(false);
+  }, [key]);
   // So does a queue that lost its last song.
   const silent = usePlayer().queue === null;
   useEffect(() => void (silent && showNowPlaying(false)), [silent]);
@@ -73,12 +82,12 @@ function Window({ onSignOut }: { onSignOut(): void }) {
 
   return (
     <FullScreenProvider watching={watching}>
-      <div className="flex h-full flex-col">
+      <div className="window">
         <div className="relative flex min-h-0 flex-1">
-          <Sidebar onSignOut={onSignOut} />
+          {!compact && <Sidebar onSignOut={onSignOut} />}
           <div className="flex min-w-0 flex-1 flex-col">
             <Toolbar search={search} />
-            <main key={pathname} ref={setPage} className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8">
+            <main key={pathname} ref={setPage} className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8 compact:px-4">
               <ScrollerProvider value={page}>
                 <Outlet />
               </ScrollerProvider>
@@ -89,11 +98,15 @@ function Window({ onSignOut }: { onSignOut(): void }) {
         </div>
         <Uploads besideQueue={queueShown} watching={watching} />
         {jumping && <Jump onClose={() => setJumping(false)} />}
-        <PlayerBar
-          queueShown={queueShown}
-          onQueue={() => showQueue(!queueShown)}
-          onNowPlaying={() => showNowPlaying(!nowPlaying)}
-        />
+        <div className="foot">
+          <PlayerBar
+            whole={!compact || nowPlaying}
+            queueShown={queueShown}
+            onQueue={() => showQueue(!queueShown)}
+            onNowPlaying={() => showNowPlaying(!nowPlaying)}
+          />
+          {compact && !nowPlaying && <Tabs />}
+        </div>
       </div>
     </FullScreenProvider>
   );
@@ -165,7 +178,7 @@ function useActions({
   useEffect(() => server.onMenu(act), [server, act]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const action = event.defaultPrevented ? null : actionFor(event, focusOf(document.activeElement), isMac);
+      const action = event.defaultPrevented ? null : actionFor(event, focusOf(document.activeElement), hasCommandKey);
       if (!action) return;
       event.preventDefault();
       act(action);

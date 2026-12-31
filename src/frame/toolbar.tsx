@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { IconButton } from "../components/buttons";
 import { BackIcon, ForwardIcon, SearchIcon } from "../components/icons";
-import { isMac } from "../lib/platform";
+import { hasCommandKey } from "../lib/platform";
+import { useCompact } from "../lib/window";
 import { keysFor } from "../lib/shortcuts";
 import { pageNumber } from "./places";
 
@@ -26,15 +27,18 @@ function useWhereabouts() {
 
 export function Toolbar({ search }: { search: RefObject<HTMLInputElement | null> }) {
   const navigate = useNavigate();
+  const compact = useCompact();
   const { back, forward } = useWhereabouts();
   return (
-    <header data-tauri-drag-region className="flex h-13 shrink-0 items-center gap-1 px-4">
+    <header data-tauri-drag-region className="bar-top flex shrink-0 items-center gap-1 px-4 compact:px-2">
       <IconButton label="Back" action="back" tip="below" disabled={!back} onClick={() => void navigate(-1)}>
         <BackIcon />
       </IconButton>
-      <IconButton label="Forward" action="forward" tip="below" disabled={!forward} onClick={() => void navigate(1)}>
-        <ForwardIcon />
-      </IconButton>
+      {!compact && (
+        <IconButton label="Forward" action="forward" tip="below" disabled={!forward} onClick={() => void navigate(1)}>
+          <ForwardIcon />
+        </IconButton>
+      )}
       <SearchField field={search} />
     </header>
   );
@@ -95,7 +99,7 @@ function SearchField({ field }: { field: RefObject<HTMLInputElement | null> }) {
         spellCheck={false}
         autoComplete="off"
       />
-      <kbd className="text-xs text-faint">{keysFor("search", isMac)}</kbd>
+      <kbd className="text-xs text-faint">{keysFor("search", hasCommandKey)}</kbd>
     </label>
   );
 }

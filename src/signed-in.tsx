@@ -9,6 +9,7 @@ import type { Server } from "./lib/server";
 import { isOffline, isSignedOut, wordsFor } from "./lib/trouble";
 import { AlbumPage, ArtistPage, PlaylistPage } from "./pages/details";
 import { DownloadsPage } from "./pages/downloads";
+import { LibraryPage } from "./pages/library";
 import { AlbumsPage, ArtistsPage, HomePage, PlaylistsPage } from "./pages/lists";
 import { SearchPage } from "./pages/search";
 import { ShowPage } from "./pages/show";
@@ -54,6 +55,7 @@ const newRouter = (onSignOut: () => void) =>
         { path: "/videos/:id", element: <VideoPage /> },
         { path: "/shows/:id", element: <ShowPage /> },
         { path: "/downloads", element: <DownloadsPage /> },
+        { path: "/library", element: <LibraryPage onSignOut={onSignOut} /> },
         { path: "/search", element: <SearchPage /> },
       ],
     },

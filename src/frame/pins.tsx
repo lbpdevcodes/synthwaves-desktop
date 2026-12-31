@@ -1,6 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
+import { Mosaic } from "../components/cover";
+import { HeartIcon } from "../components/icons";
 import { useKept } from "../lib/preference";
-import type { ListedPlaylist } from "../library";
+import { useLibrary, type ListedPlaylist } from "../library";
 
 type Id = ListedPlaylist["id"];
 
@@ -30,3 +33,16 @@ export function usePins(): Pins {
   if (!pins) throw new Error("usePins needs a PinsProvider");
   return pins;
 }
+
+// A playlist deleted elsewhere is simply not there.
+export function usePinnedPlaylists(): ListedPlaylist[] {
+  const { data: playlists = [] } = useQuery(useLibrary().playlists);
+  return usePins().ids.flatMap((id) => playlists.find((playlist) => playlist.id === id) ?? []);
+}
+
+export const PinPicture = ({ playlist, className }: { playlist: ListedPlaylist; className: string }) =>
+  playlist.id === "favorites" ? (
+    <HeartIcon className={`${className} text-primary-strong`} />
+  ) : (
+    <Mosaic ids={playlist.cover_ids.slice(0, 1)} className={`${className} rounded-sm`} />
+  );

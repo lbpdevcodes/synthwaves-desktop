@@ -13,7 +13,7 @@ export function QueuePanel({ onClose }: { onClose(): void }) {
   const left = queue ? queue.tracks.length - queue.index - 1 : 0;
   return (
     <aside aria-label="Queue" className="queue-panel">
-      <header data-tauri-drag-region className="flex h-13 shrink-0 items-center justify-between pr-2 pl-4">
+      <header data-tauri-drag-region className="bar-top flex shrink-0 items-center justify-between pr-2 pl-4">
         <h2 className="font-display text-xl font-semibold">Queue</h2>
         <span className="mr-auto pl-2 text-[13px] text-muted">{queue && `${counted(left, "song")} left`}</span>
         <IconButton label="Close queue" action="queue" tip="below" onClick={onClose}>

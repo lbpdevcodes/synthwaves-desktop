@@ -63,7 +63,11 @@ the pretend server first.
   - `Http` never follows a redirect: where a song's redirect leads is the answer.
     Every write sends `Origin`, which the server's `csrf()` asks for.
 - **`src-tauri`** is the window, the menu, the password store, covers and commands. A
-  command is named in three places: `main.rs`, `build.rs`, `capabilities/main.json`.
+  command is named in three places: `lib.rs`, `build.rs`, `capabilities/main.json`.
+  - `lib.rs` is the app for every system, and `main.rs` only starts it on a computer. The updater, the
+    menu, the single instance, the kept window and dropped files are `#[cfg(desktop)]`.
+  - `keyring` picks no store on iOS, so `secrets.rs` asks the Keychain there itself, for an entry that
+    can be read while the phone is locked.
   - `uploads.rs` opens the file chooser and takes files dropped on the window. The page
     (`frame/uploads.tsx`) hears names and progress, never a path.
   - `downloads.rs` keeps songs in the app's own local data folder, under `downloads/`. The page asks
@@ -97,6 +101,11 @@ the pretend server first.
     page leaves those choices out.
   - Now Playing (`frame/now-playing.tsx`, ⌘0 or the cover) lies over the page, above the
     player bar, whose seek line is its horizon. Going anywhere closes it.
+  - A phone or an iPad (`lib/window.ts`; `styles.css` asks the same in its `touch` and `compact`
+    variants, and `short` is a phone on its side). Under a finger a tap plays, holding or ⋯ opens the menu (`use-long-press.ts`), and a
+    handle moves a playlist's row. In a small window `frame/tabs.tsx` and `pages/library.tsx` stand in
+    for the sidebar, the player is small until Now Playing opens, and lists don't sort. `isMac` is
+    never true there: keys go by `hasCommandKey`.
   - `lists/` is what a song list can do, as plain logic: sort, choose several rows, find
     by letters, match what is typed in ⌘K (`frame/jump.tsx`). A right click opens
     `components/song-menu.ts`, which acts on every chosen song.
@@ -160,6 +169,43 @@ the pretend server first.
   Check focus and scrolling in WebKit as well.
 - Music plays on, and moves to the next song, with another app in front.
 - Real keys sent to the app arrive only while its window is in front.
+
+## iPhone and iPad
+
+- `tauri.ios.conf.json` and `Info.ios.plist` are for iOS alone: the Swift app's bundle id, which this
+  takes over, and a version and build number (`bundleVersion`) of its own. App Store Connect takes a
+  build number once for each version.
+- `npx tauri ios build --export-method app-store-connect` makes the App Store's build, signed with an App
+  Store Connect key named by `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_PATH`. `xcrun altool
+--validate-app` has Apple look at it before it is uploaded.
+- `gen/apple` is made by `xcodegen` from its `project.yml`, and a file added there goes in that first:
+  `PrivacyInfo.xcprivacy` says which of the system's guarded calls the app makes, and why.
+- `npx tauri ios build --debug --export-method debugging` builds and signs it, and `xcrun devicectl
+device install app` puts it on a phone. The archive once ended in `Abort trap: 6` and worked the
+  next time.
+- `Info.ios.plist` has to declare `UIApplicationSceneManifest`. Without it iOS gives a phone on its side
+  the notch and home bar of one held upright, and `env(safe-area-inset-*)` is wrong.
+- `xcrun devicectl device orientation set -d <simulator> ll` turns a simulator on its side.
+- `tauri ios dev` won't use a simulator whose version isn't the SDK's. It opens Xcode and waits, and
+  `xcodebuild -destination id=…` builds against it meanwhile.
+- On a locked iPhone the next song starts by itself. Not yet tried: a long time locked, a link that
+  ran out, and a phone call.
+- iOS lets nothing run while the app is away, unless music plays, and cuts downloads and uploads.
+  Back in front, `go_on` in `lib.rs` has them go on (`woke` in the core). What somebody stopped stays
+  stopped.
+- The file chooser hands over copies. Each is deleted once it is filed or given up (`of_copies`), and
+  what a closed app left goes at the next launch. A person's own file is never deleted.
+- The app updates over the Swift one. `swift_app.rs` finds what that left. Its password in the Keychain
+  and its caches go at the first launch. Its downloads move by song id (`old_downloads.rs` in the core)
+  once somebody signs in to the server they came from, and the server's address in the Keychain goes
+  after them. Then the server says what the old list didn't know: covers, loudness, new names.
+- iOS remembers a window by the name the Swift app gave it, `Default Configuration`. `Info.ios.plist` has
+  to declare that name with tao's class, or the screen stays black after the update.
+- An update is tried with both apps under `lbpdev.synthwaves-fm`: the Swift one first, then this one
+  over it. Do it again when tao is raised, since the plist names a class of its own.
+  `tauri ios dev --config` with another id also writes that id into `gen/apple`.
+- To try the shell without an account, sign in to a pretend server on `http://localhost`, which a
+  simulator shares with the Mac.
 
 ## Traps
 

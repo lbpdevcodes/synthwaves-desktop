@@ -1,4 +1,7 @@
+#[cfg(desktop)]
 use keyring::v1::{Entry, Error as KeyringError};
+#[cfg(target_os = "ios")]
+use keyring_core::{Entry, Error as KeyringError};
 use synthwaves_core::{Error, Secrets, SignIn};
 
 /// Not the Swift app's service: signing in here never disturbs it.
@@ -6,6 +9,7 @@ const SERVICE: &str = "fm.synthwaves.desktop";
 const NAME: &str = "session";
 
 /// Keychain on macOS, Credential Manager on Windows, Secret Service on Linux.
+/// The iPhone and iPad have one of their own.
 pub struct SystemSecrets {
     service: &'static str,
 }
@@ -17,8 +21,18 @@ impl Default for SystemSecrets {
 }
 
 impl SystemSecrets {
+    #[cfg(desktop)]
     fn entry(&self) -> Result<Entry, Error> {
         Entry::new(self.service, NAME).map_err(|_| Error::PasswordStore)
+    }
+
+    /// Music plays on while the phone is locked, and a session renewed then has to be kept.
+    #[cfg(target_os = "ios")]
+    fn entry(&self) -> Result<Entry, Error> {
+        use apple_native_keyring_store::protected::{AccessPolicy, Cred};
+
+        let policy = AccessPolicy::AfterFirstUnlockThisDeviceOnly;
+        Cred::build(self.service, NAME, policy, None, false).map_err(|_| Error::PasswordStore)
     }
 }
 

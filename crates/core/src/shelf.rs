@@ -20,6 +20,12 @@ pub struct Song {
     pub rest: Map<String, Value>,
 }
 
+impl Song {
+    pub(crate) fn album(&self) -> Option<i64> {
+        self.rest.get("album_id")?.as_i64()
+    }
+}
+
 /// What a kept file holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct File {
@@ -32,6 +38,15 @@ pub(crate) struct Listed {
     pub song: Song,
     /// None for one that was asked for and hasn't come.
     pub file: Option<File>,
+    /// Known only as another app wrote it down, until the server says the rest.
+    #[serde(default)]
+    pub sketched: bool,
+}
+
+/// A song from another app, and where its file is, if it has one.
+pub(crate) struct Arrival {
+    pub song: Song,
+    pub file: Option<(PathBuf, File)>,
 }
 
 /// A song's sound, whole.
@@ -64,7 +79,7 @@ impl Shelf {
         let folder = root.join(name_of(home));
         std::fs::create_dir_all(&folder).map_err(|_| Error::NoRoom)?;
         let Contents { mut songs, covers } = read(&folder.join(LIST))?;
-        for Listed { song, file } in &mut songs {
+        for Listed { song, file, .. } in &mut songs {
             let size = std::fs::metadata(folder.join(song.id.to_string())).map(|file| file.len());
             if file.as_ref().map(|file| file.size) != size.ok() {
                 *file = None;
@@ -118,6 +133,70 @@ impl Shelf {
         std::fs::rename(&coming, place).map_err(|_| Error::NoRoom)?;
         listed.file = Some(file);
         self.save()
+    }
+
+    /// Moves songs in. The list is written first, since a file it doesn't name is swept away at the
+    /// next opening, and one it names that never came is only missed.
+    pub fn take_in(&mut self, arrivals: Vec<Arrival>) -> Result<(), Error> {
+        let before = self.songs.clone();
+        let (mut moves, mut spare) = (Vec::new(), Vec::new());
+        for Arrival { song, file } in arrivals {
+            let id = song.id;
+            let place = self.songs.iter().position(|one| one.song.id == id);
+            let place = place.unwrap_or_else(|| {
+                self.songs.push(Listed {
+                    song,
+                    file: None,
+                    sketched: true,
+                });
+                self.songs.len() - 1
+            });
+            let listed = &mut self.songs[place];
+            match file {
+                // It is here already.
+                Some((from, _)) if listed.file.is_some() => spare.push((id, from)),
+                Some((from, file)) => {
+                    listed.file = Some(file);
+                    moves.push((id, from));
+                }
+                None => {}
+            }
+        }
+        if let Err(error) = self.save() {
+            self.songs = before;
+            return Err(error);
+        }
+        moves.retain(|(id, from)| std::fs::rename(from, self.place(*id)).is_err());
+        let is_stuck = |id: i64| moves.iter().any(|(stuck, _)| *stuck == id);
+        for (_, from) in spare.iter().filter(|(id, _)| !is_stuck(*id)) {
+            discard(from);
+        }
+        if moves.is_empty() {
+            return Ok(());
+        }
+        for one in self.songs.iter_mut().filter(|one| is_stuck(one.song.id)) {
+            one.file = None;
+        }
+        self.save()?;
+        Err(Error::NoRoom)
+    }
+
+    /// Takes what the server says of an album's songs for those that were only sketched, and gives
+    /// back which they are.
+    pub fn fill_in(&mut self, album: i64, songs: Vec<Song>) -> Result<Vec<i64>, Error> {
+        let mut ids = Vec::new();
+        for one in &mut self.songs {
+            if !one.sketched || one.song.album() != Some(album) {
+                continue;
+            }
+            one.sketched = false;
+            ids.push(one.song.id);
+            if let Some(song) = songs.iter().find(|song| song.id == one.song.id) {
+                one.song = song.clone();
+            }
+        }
+        self.save()?;
+        Ok(ids)
     }
 
     pub fn remove(&mut self, ids: &[i64]) -> Result<(), Error> {

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::Serialize;
 use tokio::sync::Notify;
 
+use crate::old_downloads::{OldDownloads, songs_of};
 use crate::shelf::{File, Listed, Shelf, Song, Sound, discard};
 use crate::storage::Source;
 use crate::{Error, Home, Media, Picture, Synthwaves};
@@ -42,9 +43,19 @@ struct Line {
     coming: Option<(i64, u8)>,
     failed: Vec<(i64, Error)>,
     running: bool,
-    stopped: bool,
+    stopped: Option<Halt>,
+    /// Whether the app came back since the one coming set out. Its line may be dead without a word.
+    woke: bool,
     /// Counts the sign-outs. A run belongs to one visit, and ends with it.
     visit: u64,
+}
+
+/// Why nothing more is fetched for now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Halt {
+    Offline,
+    /// Somebody stopped it, or the next one would fail as well.
+    UntilAsked,
 }
 
 type Hear = dyn Fn(DownloadNews) + Send + Sync;
@@ -55,6 +66,7 @@ pub struct Downloads {
     site: Arc<Synthwaves>,
     source: Arc<dyn Source>,
     root: PathBuf,
+    old: Option<OldDownloads>,
     line: Mutex<Line>,
     /// Held while news is read and told, so an older one never comes after a newer.
     telling: Mutex<()>,
@@ -73,11 +85,18 @@ impl Downloads {
             site,
             source,
             root,
+            old: None,
             line: Mutex::default(),
             telling: Mutex::default(),
             stop: Notify::new(),
             hear: Box::new(hear),
         }
+    }
+
+    /// Brings in what the Swift app kept, once somebody signs in to the server it came from.
+    pub fn taking_over(mut self, old: OldDownloads) -> Self {
+        self.old = Some(old);
+        self
     }
 
     pub fn all(&self) -> Result<Vec<Download>, Error> {
@@ -87,14 +106,18 @@ impl Downloads {
     /// Asks for songs. One that failed is tried again. `run` fetches them.
     pub fn add(&self, songs: Vec<Song>) -> Result<(), Error> {
         self.change(|line| {
-            line.stopped = false;
+            line.stopped = None;
             let mut ids = Vec::new();
             for song in songs {
                 ids.push(song.id);
                 line.failed.retain(|(id, _)| *id != song.id);
                 let shelf = line.shelf()?;
                 if !shelf.songs.iter().any(|one| one.song.id == song.id) {
-                    shelf.songs.push(Listed { song, file: None });
+                    shelf.songs.push(Listed {
+                        song,
+                        file: None,
+                        sketched: false,
+                    });
                 }
             }
             line.shelf()?.save()?;
@@ -105,13 +128,24 @@ impl Downloads {
     /// Tries what failed once more, and lets stopped ones go on.
     pub fn again(&self) -> Result<(), Error> {
         self.change(|line| {
-            line.stopped = false;
+            line.stopped = None;
             Ok(line.failed.drain(..).map(|(id, _)| id).collect())
         })
     }
 
+    /// The app is back from where the system lets nothing run, and cuts every
+    /// line. What that ended goes on, and what somebody stopped doesn't.
+    pub fn woke(&self) -> Result<(), Error> {
+        self.change(|line| {
+            line.woke = true;
+            line.stopped = line.stopped.filter(|halt| *halt != Halt::Offline);
+            let dropped = line.failed.extract_if(.., |(_, error)| *error == Error::Offline);
+            Ok(dropped.map(|(id, _)| id).collect())
+        })
+    }
+
     pub fn stop(&self) {
-        self.line().stopped = true;
+        self.line().stopped = Some(Halt::UntilAsked);
         self.stop.notify_waiters();
     }
 
@@ -180,6 +214,7 @@ impl Downloads {
         };
         let mut running = Running(Some((self, visit)));
         let mut looked_for = BTreeSet::new();
+        self.fill_in(visit).await;
         loop {
             // Listening starts before the look at the line, so no stop falls between.
             let stop = self.stop.notified();
@@ -202,8 +237,9 @@ impl Downloads {
     fn next(&self, visit: u64) -> Option<(i64, PathBuf)> {
         let next = self.on_visit(visit, |line| {
             let first = line.listed().find(|one| line.keeping(one) == Keeping::Waiting);
-            let id = first.map(|one| one.song.id).filter(|_| !line.stopped);
+            let id = first.map(|one| one.song.id).filter(|_| line.stopped.is_none());
             line.running = id.is_some();
+            line.woke = false;
             line.coming = id.map(|id| (id, 0));
             id.map(|id| Ok((id, line.shelf()?.coming(id)))).transpose()
         });
@@ -239,18 +275,23 @@ impl Downloads {
         }
     }
 
-    /// Takes in what came of one, or puts it back when it was stopped.
+    /// Takes in what came of one, or puts it back when it was stopped or cut off.
     fn finish(&self, visit: u64, id: i64, to: &Path, came: Option<Result<File, Error>>) {
         let settled = self.on_visit(visit, |line| {
             line.coming = None;
-            let Some(came) = came else {
+            let cut_off = line.woke && matches!(came, Some(Err(Error::Offline)));
+            let Some(came) = came.filter(|_| !cut_off) else {
                 discard(to);
                 return Ok(());
             };
             if let Err(error) = came.and_then(|file| line.shelf()?.keep(id, file)) {
                 discard(to);
                 // The rest would fail alike.
-                line.stopped |= matches!(error, Error::Offline | Error::SignedOut | Error::NoRoom);
+                match error {
+                    Error::Offline => line.stopped = line.stopped.or(Some(Halt::Offline)),
+                    Error::SignedOut | Error::NoRoom => line.stopped = Some(Halt::UntilAsked),
+                    _ => {}
+                }
                 line.failed.push((id, error));
             }
             Ok(())
@@ -259,6 +300,29 @@ impl Downloads {
             Ok(()) => self.tell(&[id]),
             // Signed out meanwhile, and there is nobody to tell.
             Err(_) => discard(to),
+        }
+    }
+
+    /// Asks the server for the songs another app wrote down, by album: their covers, how loud they
+    /// are, and names as they are now. One it doesn't have any more stays as it was.
+    async fn fill_in(&self, visit: u64) {
+        let albums = self.on_visit(visit, |line| {
+            let sketched = line.listed().filter(|one| one.sketched);
+            let albums: BTreeSet<_> = sketched.filter_map(|one| one.song.album()).collect();
+            Ok(albums)
+        });
+        for album in albums.unwrap_or_default() {
+            let songs = match self.site.read(&format!("/web/albums/{album}")).await {
+                Ok(answer) => songs_of(&answer),
+                Err(Error::NotFound) => Vec::new(),
+                // It is asked at another run.
+                Err(Error::Offline | Error::SignedOut) => return,
+                Err(_) => continue,
+            };
+            let told = self.on_visit(visit, |line| line.shelf()?.fill_in(album, songs));
+            if let Ok(ids) = told {
+                self.tell(&ids);
+            }
         }
     }
 
@@ -316,8 +380,13 @@ impl Downloads {
         let mut line = self.line();
         if line.open.as_ref().is_none_or(|(open, _)| *open != home) {
             line.failed.clear();
-            line.stopped = false;
-            line.open = Some((home.clone(), Shelf::open(&self.root, &home)?));
+            line.stopped = None;
+            let mut shelf = Shelf::open(&self.root, &home)?;
+            if let Some(old) = self.old.as_ref().filter(|old| old.are_from(&home)) {
+                // What couldn't move is still there, and is tried again at the next opening.
+                let _ = old.move_to(&mut shelf);
+            }
+            line.open = Some((home.clone(), shelf));
         }
         act(&mut line)
     }
@@ -348,7 +417,7 @@ impl Line {
         }
     }
 
-    fn keeping(&self, Listed { song, file }: &Listed) -> Keeping {
+    fn keeping(&self, Listed { song, file, .. }: &Listed) -> Keeping {
         if let Some(file) = file {
             return Keeping::Kept { size: file.size };
         }

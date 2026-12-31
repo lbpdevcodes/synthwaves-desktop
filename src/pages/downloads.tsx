@@ -8,7 +8,7 @@ import { useOverThePage } from "../editing/over-the-page";
 import type { Download } from "../lib/server";
 import { wordsFor } from "../lib/trouble";
 import { usePlaySongs } from "../library";
-import { counted, room, songsAndLength } from "../words";
+import { counted, MENU_PRESS, room, songsAndLength, THIS_DEVICE } from "../words";
 
 const idsOf = (downloads: Download[]) => downloads.map(({ song }) => song.id);
 
@@ -22,7 +22,7 @@ export function DownloadsPage() {
       {kept.length > 0 && <Here kept={kept} />}
       {known && kept.length + left.length + failed.length === 0 && (
         <Note>
-          Songs you download play without a connection. Right-click a song, an album or a playlist to download it.
+          Songs you download play without a connection. {MENU_PRESS} a song, an album or a playlist to download it.
         </Note>
       )}
     </>
@@ -47,7 +47,7 @@ function Here({ kept }: { kept: Download[] }) {
         onLeave={leave}
       >
         <p className="text-muted">
-          That frees {room(size)} on this computer. {kept.length === 1 ? "The song stays" : "The songs stay"} in your
+          That frees {room(size)} on {THIS_DEVICE}. {kept.length === 1 ? "The song stays" : "The songs stay"} in your
           library.
         </p>
       </Dialog>
@@ -55,7 +55,7 @@ function Here({ kept }: { kept: Download[] }) {
   return (
     <>
       <p className="text-muted">
-        {songsAndLength(songs)}. {room(size)} on this computer.
+        {songsAndLength(songs)}. {room(size)} on {THIS_DEVICE}.
       </p>
       <div className="flex flex-wrap items-center gap-2 pt-3 pb-5">
         <TextButton main onClick={() => play.inOrder(songs)}>

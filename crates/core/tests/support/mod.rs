@@ -133,7 +133,9 @@ pub struct Shelf {
     puts: Mutex<Vec<Put>>,
     refusals: Mutex<u32>,
     silent: Mutex<bool>,
+    held: Mutex<bool>,
     reached: Notify,
+    go_on: Notify,
 }
 
 impl Shelf {
@@ -148,6 +150,15 @@ impl Shelf {
 
     pub fn never_answers(&self) {
         *self.silent.lock().unwrap() = true;
+    }
+
+    /// Keeps the next file on its way until `lets_go`.
+    pub fn holds(&self) {
+        *self.held.lock().unwrap() = true;
+    }
+
+    pub fn lets_go(&self) {
+        self.go_on.notify_one();
     }
 
     /// Waits for a file to be on its way.
@@ -165,6 +176,9 @@ impl Storage for Shelf {
         self.reached.notify_one();
         if *self.silent.lock().unwrap() {
             std::future::pending::<()>().await;
+        }
+        if std::mem::take(&mut *self.held.lock().unwrap()) {
+            self.go_on.notified().await;
         }
         {
             let mut refusals = self.refusals.lock().unwrap();

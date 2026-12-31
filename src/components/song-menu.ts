@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router";
 import { useDownloads } from "../downloads";
 import { useFavorites } from "../favorites";
-import { isMac } from "../lib/platform";
+import { hasCommandKey } from "../lib/platform";
 import { usePlaySongs } from "../library";
 import { usePlayer } from "../player/player";
 import type { ListedTrack } from "../player/queue";
@@ -43,7 +43,7 @@ export function useSongMenu() {
         apart: heard,
         onPick: () => favorites.set(ids, !loved),
       },
-      { name: "Add to playlist…", keys: isMac ? "⇧⌘A" : "Ctrl+Shift+A", onPick: edit.add },
+      { name: "Add to playlist…", keys: hasCommandKey ? "⇧⌘A" : "Ctrl+Shift+A", onPick: edit.add },
       ...(!heard
         ? []
         : downloads.standing(songs) === "not here"
@@ -54,7 +54,9 @@ export function useSongMenu() {
                 onPick: () => void downloads.remove(ids),
               },
             ]),
-      ...(edit.takeOut ? [{ name: "Remove from playlist…", keys: isMac ? "⌫" : "Del", onPick: edit.takeOut }] : []),
+      ...(edit.takeOut
+        ? [{ name: "Remove from playlist…", keys: hasCommandKey ? "⌫" : "Del", onPick: edit.takeOut }]
+        : []),
       ...(same("artist_id")
         ? [{ name: "Go to artist", apart: true, onPick: () => void navigate(`/artists/${first.artist_id}`) }]
         : []),
@@ -68,7 +70,7 @@ export function useSongMenu() {
           ]
         : []),
       ...(songs.length === 1
-        ? [{ name: "Edit…", keys: isMac ? "⌘I" : "Ctrl+I", apart: true, onPick: edit.editOne }]
+        ? [{ name: "Edit…", keys: hasCommandKey ? "⌘I" : "Ctrl+I", apart: true, onPick: edit.editOne }]
         : []),
       { name: "Delete from library…", apart: songs.length > 1, onPick: edit.remove },
     ];

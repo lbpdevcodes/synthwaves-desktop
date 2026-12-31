@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { isMac } from "../lib/platform";
+import { hasCommandKey } from "../lib/platform";
 import { keysFor, type Action } from "../lib/shortcuts";
 
 // A button that is only an icon. Its name and keys show in a tooltip, on resting there or on focus.
@@ -24,7 +24,7 @@ export function IconButton({
   tip?: "above" | "above-right" | "below" | "below-left" | "left";
   className?: string;
 }) {
-  const keys = action && keysFor(action, isMac);
+  const keys = action && keysFor(action, hasCommandKey);
   return (
     <button
       type="button"
@@ -72,7 +72,7 @@ export function TextButton({
       data-first={first || undefined}
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-8 items-center gap-2 rounded-md px-3 font-semibold whitespace-nowrap disabled:opacity-40 ${look}`}
+      className={`flex h-8 touch:h-11 items-center gap-2 rounded-md px-3 font-semibold whitespace-nowrap disabled:opacity-40 ${look}`}
     >
       {children}
     </button>

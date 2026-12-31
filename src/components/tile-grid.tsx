@@ -1,10 +1,12 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useKeptHere } from "../frame/places";
 import { useListPlace } from "../frame/scroller";
+import { useTouch } from "../lib/window";
 import { PlayIcon } from "./icons";
 import { Menu, type MenuItem, type MenuPlace } from "./menu";
+import { useLongPress } from "./use-long-press";
 
 const GAP = 20;
 const WORDS = 52;
@@ -17,7 +19,7 @@ export interface TileItem {
   title: string;
   detail: string;
   onPlay?(): void;
-  // For a right click.
+  // For a right click, or a finger held there.
   menu?(): MenuItem[];
 }
 
@@ -52,7 +54,9 @@ export function TileGrid({
 
   const [active, setActive] = useKeptHere("cover", main, 0);
   const drawn = width > 0;
-  const moving = useRef(main);
+  // A finger needs no focus, and would see its ring.
+  const touch = useTouch();
+  const moving = useRef(main && !touch);
   // Covers are drawn once the page is measured, and as it scrolls, so this asks again until it's there.
   useEffect(() => {
     const cover = moving.current && grid.current?.querySelector<HTMLElement>(`[data-tile="${active}"]`);
@@ -69,6 +73,7 @@ export function TileGrid({
     cover(index)?.focus({ preventScroll: true });
     setMenu({ place, items });
   };
+  const press = useLongPress(openMenu);
   const cover = (index: number) => grid.current?.querySelector<HTMLElement>(`[data-tile="${index}"]`);
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -112,6 +117,7 @@ export function TileGrid({
                   reachable={index === Math.min(active, shown.length - 1)}
                   onFocus={() => setActive(index)}
                   onMenu={(place) => openMenu(index, place)}
+                  onPress={(event) => press(event, index)}
                 />
               );
             })}
@@ -136,17 +142,20 @@ function Tile({
   reachable,
   onFocus,
   onMenu,
+  onPress,
 }: {
   item: TileItem;
   index: number;
   reachable: boolean;
   onFocus(): void;
   onMenu(place: MenuPlace): void;
+  onPress(event: PointerEvent): void;
 }) {
   return (
     <div
       role="listitem"
       className="tile"
+      onPointerDown={onPress}
       onContextMenu={(event) => {
         event.preventDefault();
         onMenu({ x: event.clientX, y: event.clientY });
