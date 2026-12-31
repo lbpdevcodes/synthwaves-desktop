@@ -16,12 +16,18 @@ pub type Kept = Arc<Downloads>;
 /// In this computer's own data, which Windows doesn't carry to the person's others.
 pub fn new(app: &AppHandle, site: Site) -> Result<Kept, Box<dyn std::error::Error>> {
     let folder = app.path().app_local_data_dir()?.join("downloads");
-    let app = app.clone();
+    let hearer = app.clone();
     let source = Arc::new(Bucket::new()?);
-    Ok(Arc::new(Downloads::new(site, source, folder, move |news| {
+    let downloads = Downloads::new(site, source, folder, move |news| {
         // A window that is gone hears nothing.
-        let _ = app.emit_to("main", "downloads", news);
-    })))
+        let _ = hearer.emit_to("main", "downloads", news);
+    });
+    #[cfg(target_os = "ios")]
+    let downloads = match crate::swift_app::take_over(app) {
+        Some(old) => downloads.taking_over(old),
+        None => downloads,
+    };
+    Ok(Arc::new(downloads))
 }
 
 fn go(downloads: &Kept) {

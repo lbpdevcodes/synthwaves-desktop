@@ -3715,7 +3715,10 @@ dependencies = [
 name = "synthwaves-desktop"
 version = "0.1.0"
 dependencies = [
+ "apple-native-keyring-store",
  "keyring",
+ "keyring-core",
+ "security-framework",
  "serde",
  "serde_json",
  "synthwaves-core",

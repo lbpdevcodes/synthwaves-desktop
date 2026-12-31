@@ -516,3 +516,66 @@ async fn signing_in_again_fetches_though_the_last_run_has_not_ended() {
     assert!(ended.is_ok());
     assert_eq!(keeps.now(), [KEPT]);
 }
+
+#[tokio::test]
+async fn what_a_dropped_line_ended_goes_on_once_the_app_is_back() {
+    let folder = Folder::new("back");
+    let keeps = keeps(&folder);
+    keeps.world.server.is_unreachable();
+    keeps.downloads.add(vec![song(1, None), song(2, None)]).unwrap();
+    keeps.downloads.run().await;
+    assert_eq!(keeps.now()[0], Keeping::Failed { error: Error::Offline });
+
+    keeps.downloads.woke().unwrap();
+    keeps.links(1);
+    keeps.links(2);
+    keeps.downloads.run().await;
+    assert!(keeps.now().iter().all(|one| matches!(one, Keeping::Kept { .. })));
+}
+
+#[tokio::test]
+async fn one_cut_off_while_the_app_was_away_starts_over_by_itself() {
+    let folder = Folder::new("cut-off");
+    let keeps = keeps(&folder);
+    *keeps.tap.held.lock().unwrap() = true;
+    keeps.links(1);
+    keeps.links(1);
+    keeps.downloads.add(vec![song(1, None)]).unwrap();
+    let run = tokio::spawn({
+        let downloads = keeps.downloads.clone();
+        async move { downloads.run().await }
+    });
+    keeps.tap.reached.notified().await;
+
+    // The app is back before the dead line is noticed.
+    keeps.downloads.woke().unwrap();
+    *keeps.tap.failure.lock().unwrap() = Some(Error::Offline);
+    *keeps.tap.held.lock().unwrap() = false;
+    keeps.tap.go_on.notify_one();
+    run.await.unwrap();
+    assert!(matches!(keeps.now()[..], [Keeping::Kept { .. }]));
+}
+
+#[tokio::test]
+async fn what_somebody_stopped_stays_stopped_when_the_app_is_back() {
+    let folder = Folder::new("stays-stopped");
+    let keeps = keeps(&folder);
+    keeps.downloads.add(vec![song(1, None)]).unwrap();
+    keeps.downloads.stop();
+    keeps.downloads.woke().unwrap();
+    keeps.downloads.run().await;
+    assert_eq!(keeps.now(), [Keeping::Waiting]);
+}
+
+#[tokio::test]
+async fn a_song_the_server_has_not_got_is_not_asked_for_again_when_the_app_is_back() {
+    let folder = Folder::new("not-got");
+    let keeps = keeps(&folder);
+    keeps.links(1);
+    *keeps.tap.failure.lock().unwrap() = Some(Error::NotFound);
+    keeps.downloads.add(vec![song(1, None)]).unwrap();
+    keeps.downloads.run().await;
+    keeps.downloads.woke().unwrap();
+    keeps.downloads.run().await;
+    assert_eq!(keeps.now(), [Keeping::Failed { error: Error::NotFound }]);
+}

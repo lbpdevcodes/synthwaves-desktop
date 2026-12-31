@@ -103,6 +103,7 @@ export const PinIcon = drawn(<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" />);
 export const MoreIcon = filled(
   "M5 10.25a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5ZM12 10.25a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5ZM19 10.25a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5Z",
 );
+export const GripIcon = drawn(<path d="M5 9h14M5 15h14" />);
 export const PlusIcon = drawn(<path d="M12 5v14M5 12h14" />);
 export const SubtitlesIcon = drawn(
   <>

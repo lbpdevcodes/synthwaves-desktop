@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
-import { isMac } from "../lib/platform";
+import { hasCommandKey } from "../lib/platform";
 import { findByLetters } from "./letters";
 import { all, extendTo, only, type Selection } from "./selection";
 
@@ -64,7 +64,7 @@ export function useRowKeys({
       Backspace: onTakeOut,
       ...(event.shiftKey && { F10: () => onMenu(at) }),
     };
-    const held = isMac ? event.metaKey : event.ctrlKey;
+    const held = hasCommandKey ? event.metaKey : event.ctrlKey;
     let move: (() => void) | undefined;
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key] as 1 | -1 | undefined;
     if (held && event.key.toLowerCase() === "a") move = event.shiftKey ? onAdd : () => onSelect(all(selection, count));

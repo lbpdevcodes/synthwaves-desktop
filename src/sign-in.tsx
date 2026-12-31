@@ -5,7 +5,7 @@ import { lastServer } from "./lib/last-server";
 import { wordsFor } from "./lib/trouble";
 
 const FIELD =
-  "mt-1 h-9 w-full rounded-lg border border-line-strong bg-canvas px-3 text-ink select-text hover:border-muted";
+  "mt-1 h-9 w-full touch:h-11 rounded-lg border border-line-strong bg-canvas px-3 text-ink select-text hover:border-muted";
 
 export function SignIn({ note, onDone }: { note?: string; onDone(server: string): void }) {
   const server = useServer();
@@ -61,7 +61,7 @@ export function SignIn({ note, onDone }: { note?: string; onDone(server: string)
         )}
         <button
           disabled={busy}
-          className="mt-5 h-9 w-full rounded-lg bg-primary font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
+          className="mt-5 h-9 w-full touch:h-11 rounded-lg bg-primary font-semibold text-on-primary hover:bg-primary-hover disabled:opacity-60"
         >
           {busy ? "Signing in…" : "Sign in"}
         </button>

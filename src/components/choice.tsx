@@ -28,7 +28,7 @@ export function Choice<T extends string | null>({
           const { left, bottom } = button.current!.getBoundingClientRect();
           setMenu({ x: left, y: bottom + 4 });
         }}
-        className="flex h-8 items-center gap-1.5 rounded-md bg-raised px-3 whitespace-nowrap hover:bg-raised-strong"
+        className="flex h-8 touch:h-11 items-center gap-1.5 rounded-md bg-raised px-3 whitespace-nowrap hover:bg-raised-strong"
       >
         <span className="text-muted">{label}:</span> {name}
         <ChevronDownIcon className="size-4 text-muted" />

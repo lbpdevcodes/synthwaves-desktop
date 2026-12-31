@@ -35,19 +35,26 @@ fn going() -> Going {
 
 /// Files larger than this go in parts.
 fn going_with(at_once: u64) -> Going {
+    going_as(|uploads| uploads.at_once_up_to(at_once))
+}
+
+/// The files are copies made for the app.
+fn going_with_copies() -> Going {
+    going_as(Uploads::of_copies)
+}
+
+fn going_as(set_up: impl FnOnce(Uploads) -> Uploads) -> Going {
     let world = opened_with(Some("42.sig"));
     let shelf = Arc::new(Shelf::default());
     let heard = Arc::new(Mutex::new(Vec::new()));
     let hears = heard.clone();
     let going = Arc::new(Mutex::new(true));
     let moving = going.clone();
-    let uploads = Arc::new(
-        Uploads::new(world.app.clone(), shelf.clone(), move |going, changed: &[Upload]| {
-            *moving.lock().unwrap() = going;
-            hears.lock().unwrap().extend_from_slice(changed);
-        })
-        .at_once_up_to(at_once),
-    );
+    let uploads = Uploads::new(world.app.clone(), shelf.clone(), move |going, changed: &[Upload]| {
+        *moving.lock().unwrap() = going;
+        hears.lock().unwrap().extend_from_slice(changed);
+    });
+    let uploads = Arc::new(set_up(uploads));
     Going {
         world,
         shelf,
@@ -488,4 +495,103 @@ async fn a_part_goes_nowhere_but_our_own_storage() {
         }]
     );
     assert!(going.shelf.puts().is_empty());
+}
+
+#[tokio::test]
+async fn a_file_a_dropped_line_ended_goes_on_once_the_app_is_back() {
+    let going = going();
+    going.mints();
+    going.links();
+    going.shelf.drops(1);
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.run().await;
+    assert_eq!(going.now(), [Progress::Failed { error: Error::Offline }]);
+
+    going.uploads.woke();
+    going.links();
+    going.files();
+    going.uploads.run().await;
+    assert_eq!(going.now(), [Progress::Done { already_there: false }]);
+}
+
+#[tokio::test]
+async fn a_file_cut_off_while_the_app_was_away_starts_over_by_itself() {
+    let going = going();
+    going.mints();
+    going.links();
+    going.shelf.holds();
+    going.shelf.drops(1);
+    going.uploads.add(vec![file("tagged.mp3")]);
+    let run = tokio::spawn({
+        let uploads = going.uploads.clone();
+        async move { uploads.run().await }
+    });
+    going.shelf.reached().await;
+
+    // The app is back before the dead line is noticed.
+    going.uploads.woke();
+    going.links();
+    going.files();
+    going.shelf.lets_go();
+    run.await.unwrap();
+    assert_eq!(going.now(), [Progress::Done { already_there: false }]);
+}
+
+#[tokio::test]
+async fn uploads_somebody_stopped_stay_stopped_when_the_app_is_back() {
+    let going = going();
+    going.uploads.add(vec![file("tagged.mp3")]);
+    going.uploads.stop();
+    going.uploads.woke();
+    going.uploads.run().await;
+    assert_eq!(going.now(), [Progress::Waiting]);
+}
+
+/// A copy of a song, as iOS makes one for the app.
+fn copy_of(name: &str, to: &str) -> PathBuf {
+    let copy = std::env::temp_dir().join(format!("synthwaves-{}-{to}.mp3", std::process::id()));
+    std::fs::copy(file(name), &copy).unwrap();
+    copy
+}
+
+#[tokio::test]
+async fn a_copy_made_for_the_app_goes_once_it_is_filed() {
+    let going = going_with_copies();
+    let copy = copy_of("tagged.mp3", "filed");
+    going.mints();
+    going.links();
+    going.files();
+    going.uploads.add(vec![copy.clone()]);
+    going.uploads.run().await;
+    assert_eq!(going.now(), [Progress::Done { already_there: false }]);
+    assert!(!copy.exists());
+}
+
+#[tokio::test]
+async fn a_copy_stays_while_it_can_be_tried_again_and_goes_when_given_up() {
+    let going = going_with_copies();
+    let copy = copy_of("tagged.mp3", "given-up");
+    going.mints();
+    going.links();
+    going.shelf.drops(1);
+    going.uploads.add(vec![copy.clone()]);
+    going.uploads.run().await;
+    assert!(copy.exists());
+
+    going.uploads.forget();
+    assert!(!copy.exists());
+}
+
+#[tokio::test]
+async fn a_file_of_the_persons_own_is_never_deleted() {
+    let going = going();
+    let own = copy_of("tagged.mp3", "own");
+    going.mints();
+    going.links();
+    going.files();
+    going.uploads.add(vec![own.clone()]);
+    going.uploads.run().await;
+    going.uploads.forget();
+    assert!(own.exists());
+    std::fs::remove_file(own).unwrap();
 }

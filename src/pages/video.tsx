@@ -20,6 +20,7 @@ import { Volume } from "../components/volume";
 import { pageNumber } from "../frame/places";
 import { useServer } from "../lib/context";
 import { isMac } from "../lib/platform";
+import { useTouch } from "../lib/window";
 import { focusOf } from "../lib/shortcuts";
 import { wordsFor } from "../lib/trouble";
 import type { Video } from "../library";
@@ -96,6 +97,7 @@ function Player({ video, link }: { video: Video; link: string }) {
   const { changeVolume, toggleMute } = usePlayer();
   const dialog = useRef<HTMLDialogElement>(null);
   const element = useRef<HTMLVideoElement>(null);
+  const touch = useTouch();
   const film = useFilm(element, video, link);
   const subtitles = useSubtitles(video);
   const screen = useFullScreen();
@@ -112,6 +114,8 @@ function Player({ video, link }: { video: Video; link: string }) {
     const timer = setTimeout(() => setMoved((now) => ({ ...now, resting: true })), CONTROLS_STAY);
     return () => clearTimeout(timer);
   }, [moved.times, film.playing]);
+  // Nothing hovers over a film on a phone, so a tap brings the controls and takes them away.
+  const tap = () => (resting ? stir() : setMoved((now) => ({ ...now, resting: true })));
   // A control that goes takes the focus with it, and the keys would go nowhere.
   // Before the page is drawn, or a key pressed as the video opens is lost.
   useLayoutEffect(() => {
@@ -166,7 +170,8 @@ function Player({ video, link }: { video: Video; link: string }) {
       ref={dialog}
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      onMouseMove={stir}
+      onMouseMove={touch ? undefined : stir}
+      onPointerDown={(event) => touch && event.target !== element.current && stir()}
       className={`film ${resting ? "cursor-none" : ""}`}
     >
       <video
@@ -175,8 +180,8 @@ function Player({ video, link }: { video: Video; link: string }) {
         playsInline
         preload="auto"
         className="absolute inset-0 size-full object-contain"
-        onClick={film.toggle}
-        onDoubleClick={() => void screen.toggle()}
+        onClick={touch ? tap : film.toggle}
+        onDoubleClick={() => touch || void screen.toggle()}
         onEnded={onEnded}
         {...film.events}
       >
@@ -221,7 +226,7 @@ function Player({ video, link }: { video: Video; link: string }) {
             <IconButton label="Forward 30 seconds" onClick={film.next}>
               <ForwardThirtyIcon />
             </IconButton>
-            <span className="px-2 text-[13px] text-muted tabular-nums">
+            <span className="px-2 text-[13px] text-muted tabular-nums max-[700px]:order-first max-[700px]:w-full">
               {clock(film.time.current)} / {clock(film.time.duration)}
               {film.waiting && !film.failed && ", loading…"}
               {subtitles.missing && ", the subtitles couldn't be loaded"}
@@ -232,7 +237,7 @@ function Player({ video, link }: { video: Video; link: string }) {
                 <NextIcon className="size-4" /> Next episode
               </TextButton>
             )}
-            <Volume />
+            {!touch && <Volume />}
             {video.subtitles.length > 0 && (
               <IconButton label="Subtitles" on={subtitles.chosen !== null} onClick={openSubtitles}>
                 <SubtitlesIcon />
@@ -249,13 +254,16 @@ function Player({ video, link }: { video: Video; link: string }) {
                 <PictureIcon />
               </IconButton>
             )}
-            <IconButton
-              label={screen.full ? "Leave full screen" : "Full screen"}
-              tip="left"
-              onClick={() => void screen.toggle()}
-            >
-              {screen.full ? <LeaveFullScreenIcon /> : <FullScreenIcon />}
-            </IconButton>
+            {/* A phone's app has the whole screen as it is. */}
+            {!touch && (
+              <IconButton
+                label={screen.full ? "Leave full screen" : "Full screen"}
+                tip="left"
+                onClick={() => void screen.toggle()}
+              >
+                {screen.full ? <LeaveFullScreenIcon /> : <FullScreenIcon />}
+              </IconButton>
+            )}
           </footer>
         </>
       )}

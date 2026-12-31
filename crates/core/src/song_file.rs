@@ -106,6 +106,29 @@ fn kind_of(path: &Path) -> Option<(&'static str, &'static str)> {
     KINDS.into_iter().find(|(format, _)| *format == extension)
 }
 
+/// What a song's file holds, by its bytes first: a name can be wrong. None for
+/// a server's answer in words, which an app that didn't look has kept as a song.
+pub(crate) fn sound_type(path: &Path) -> Option<&'static str> {
+    let mut first = [0];
+    let mut file = File::open(path).ok()?;
+    file.read_exact(&mut first).ok()?;
+    if matches!(first, [b'{' | b'<']) {
+        return None;
+    }
+    file.rewind().ok()?;
+    let probe = Probe::new(std::io::BufReader::new(file)).guess_file_type().ok()?;
+    Some(match probe.file_type() {
+        Some(FileType::Mpeg) => "audio/mpeg",
+        Some(FileType::Flac) => "audio/flac",
+        Some(FileType::Mp4) => "audio/mp4",
+        Some(FileType::Aac) => "audio/aac",
+        Some(FileType::Wav) => "audio/wav",
+        Some(FileType::Opus) => "audio/opus",
+        Some(FileType::Vorbis) => "audio/ogg",
+        _ => kind_of(path).map_or("audio/mpeg", |(_, content_type)| content_type),
+    })
+}
+
 fn gone(error: std::io::Error) -> Error {
     match error.kind() {
         ErrorKind::PermissionDenied => Error::FileLocked,

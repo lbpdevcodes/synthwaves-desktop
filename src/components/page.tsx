@@ -45,7 +45,7 @@ export function ListHeader({
       <div className="min-w-60 flex-1">
         <h1 className="line-clamp-2 pb-1 font-display text-4xl/10 font-semibold text-balance">{title}</h1>
         <p className="truncate pt-1 text-muted">{detail}</p>
-        <div className="flex flex-wrap items-center gap-2 pt-4">
+        <div className="flex flex-wrap items-center gap-2 pt-4 touch:gap-1.5">
           <TextButton main disabled={nothing} onClick={() => play.inOrder(songs)}>
             <PlayIcon className="size-4" /> Play all
           </TextButton>

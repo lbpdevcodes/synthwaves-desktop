@@ -2,7 +2,7 @@ import { useQueryClient, type FetchQueryOptions, type QueryKey } from "@tanstack
 import { useDownloads } from "../downloads";
 import { useOverThePage } from "../editing/over-the-page";
 import type { ListedTrack } from "../player/queue";
-import { counted } from "../words";
+import { counted, THIS_DEVICE } from "../words";
 import { TextButton } from "./buttons";
 import { DownloadIcon } from "./icons";
 import type { MenuItem } from "./menu";
@@ -15,7 +15,7 @@ export function DownloadButton({ songs }: { songs: ListedTrack[] }) {
   const now = standing(songs);
   return (
     <TextButton disabled={now !== "not here" || !songs.some((song) => song.has_audio)} onClick={() => void add(songs)}>
-      <DownloadIcon className="size-4" /> {WORDS[now]}
+      <DownloadIcon className="size-4" /> <span className="touch:sr-only">{WORDS[now]}</span>
     </TextButton>
   );
 }
@@ -55,7 +55,7 @@ export function useDownloadItem() {
       const all = songsOf(await client.fetchQuery(question));
       const count = downloads.missing(all).length;
       if (count) await downloads.add(all);
-      tell(count ? `Downloading ${counted(count, "song")}.` : "Its songs are on this computer already.");
+      tell(count ? `Downloading ${counted(count, "song")}.` : `Its songs are on ${THIS_DEVICE} already.`);
     };
     return { name: "Download", onPick: () => void download().catch(tellTrouble) };
   };
