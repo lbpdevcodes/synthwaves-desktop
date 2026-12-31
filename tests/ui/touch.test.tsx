@@ -9,6 +9,9 @@ import type { Server } from "../../src/lib/server";
 
 const HOLD = 600;
 
+// jsdom has no text tracks.
+Object.defineProperty(HTMLTrackElement.prototype, "track", { value: { mode: "disabled" } });
+
 // A window of this kind: touched or not, and as small as a phone's or not.
 const on = ({ touch, compact }: { touch: boolean; compact: boolean }) =>
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -253,6 +256,11 @@ describe("the window of a phone", () => {
 });
 
 describe("a film under a finger", () => {
+  // jsdom makes no such address, and a film asks for one for its subtitles.
+  beforeEach(
+    () => void Object.assign(URL, { createObjectURL: () => "blob:subtitles", revokeObjectURL: () => undefined }),
+  );
+
   it("hides and shows its controls with a tap, and plays on", async () => {
     onAPhone();
     open("/videos/7");
