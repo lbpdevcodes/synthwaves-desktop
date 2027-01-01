@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { TextButton } from "../components/buttons";
 import { Choice } from "../components/choice";
-import { Loaded, Note, PageTitle, Shelf } from "../components/page";
+import { ListTitle } from "../components/list-title";
+import { Loaded, Note, Shelf } from "../components/page";
 import { Pager } from "../components/pager";
 import { FolderTiles, VideoTiles } from "../components/tiles";
 import { useKept } from "../lib/preference";
@@ -20,6 +21,7 @@ import {
   type Order,
   type Wanted,
 } from "../lists/videos";
+import { useView, type View } from "../lists/view";
 
 const KIND_NAMES = { any: "All", show: "Shows", movie: "Movies", collection: "Collections" };
 const FOLDERS_NAMED = { any: "Shows and collections", show: "Shows", movie: "", collection: "Collections" };
@@ -34,15 +36,16 @@ const titled = (genre: string) => genre.replace(/(^|[\s/-])\p{L}/gu, (start) => 
 
 export function VideosPage() {
   const videos = useQuery(useLibrary().videos);
+  const [view, setView] = useView();
   return (
     <>
-      <PageTitle>Videos</PageTitle>
+      <ListTitle title="Videos" view={view} onView={setView} />
       <Loaded query={videos} what="your videos">
         {(all) =>
           all.folders.length + all.movies.length === 0 ? (
             <Note>No videos yet. They are added with the server's own import_video command.</Note>
           ) : (
-            <Library videos={all} />
+            <Library videos={all} view={view} />
           )
         }
       </Loaded>
@@ -85,7 +88,7 @@ function useWanted() {
   };
 }
 
-function Library({ videos: { continuing, folders, movies } }: { videos: Videos }) {
+function Library({ videos: { continuing, folders, movies }, view }: { videos: Videos; view: View }) {
   const { wanted, page: asked, set, clear, firstPage, turn } = useWanted();
   const [kept, keepOrder] = useKept<Order>("videos-order", "added", isOrder);
   // An older server says neither genres nor dates.
@@ -150,7 +153,7 @@ function Library({ videos: { continuing, folders, movies } }: { videos: Videos }
       )}
       {shownFolders.length > 0 && (
         <Shelf title={FOLDERS_NAMED[wanted.kind]}>
-          <FolderTiles items={shownFolders} />
+          <FolderTiles items={shownFolders} view={view} />
         </Shelf>
       )}
       {items.length > 0 && (
@@ -170,7 +173,7 @@ function Library({ videos: { continuing, folders, movies } }: { videos: Videos }
                 onChoose={sortBy}
               />
             </div>
-            <VideoTiles key={paged.page} items={items} />
+            <VideoTiles key={paged.page} items={items} view={view} />
           </section>
           <Pager {...paged} onTurn={turn} />
         </>

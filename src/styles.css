@@ -882,6 +882,33 @@
     }
   }
 
+  /* The same as a row, in a list. */
+  .tile-row {
+    position: relative;
+    border-radius: 0.375rem;
+
+    &:hover {
+      background: color-mix(in srgb, var(--color-raised) 60%, transparent);
+    }
+  }
+
+  .tile-row-play {
+    position: absolute;
+    top: calc(50% - 1rem);
+    left: 0.5rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.375rem;
+    background: var(--color-raised);
+    opacity: 0;
+
+    .tile-row:hover & {
+      opacity: 1;
+    }
+  }
+
   /* Over the picture's corner: a square's foot is above the two lines of words. */
   .tile-play {
     position: absolute;
