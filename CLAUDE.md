@@ -106,6 +106,10 @@ the pretend server first.
     handle moves a playlist's row. In a small window `frame/tabs.tsx` and `pages/library.tsx` stand in
     for the sidebar, the player is small until Now Playing opens, and lists don't sort. `isMac` is
     never true there: keys go by `hasCommandKey`.
+  - Albums, artists, playlists and videos are covers or rows, by one choice for all four (`lists/view.ts`,
+    the switch in `components/list-title.tsx`). Both are `TileGrid`, a list being one column of it, so
+    focus, keys, menus and Back are the same. What a row says in columns is a tile's `facts`
+    (`components/tiles.tsx`). The page hands `view` down, and a shelf that gets none stays covers.
   - `lists/` is what a song list can do, as plain logic: sort, choose several rows, find
     by letters, match what is typed in ⌘K (`frame/jump.tsx`). A right click opens
     `components/song-menu.ts`, which acts on every chosen song.
@@ -124,7 +128,7 @@ the pretend server first.
     menu item, since the audio file goes for good.
   - `frame/places.ts` remembers each page's scroll, chosen rows and order, so Back finds them.
     `main` is keyed by path, because a new list would otherwise inherit the old scroll.
-  - The queue, pins, volume, repeat, sidebar width and last server are kept in localStorage.
+  - The queue, pins, volume, repeat, sidebar width, covers or rows, and last server are kept in localStorage.
     Ids mean nothing on another server, so signing in to one drops the queue and pins
     (`lib/last-server.ts`). A cover's address names its server, for the web view's cache.
   - The other modules in `player/`, and `scheme.css`, came from `../synthwaves-api/web`.

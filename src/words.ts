@@ -2,10 +2,20 @@ import { isHandheld } from "./lib/platform";
 import type { ListedTrack } from "./player/queue";
 
 const NUMBER = new Intl.NumberFormat("en-US");
+const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
+
+export const number = (count: number): string => NUMBER.format(count);
 
 // "1 song", "1,392 songs".
 export const counted = (count: number, one: string, many = `${one}s`): string =>
   `${NUMBER.format(count)} ${count === 1 ? one : many}`;
+
+// "Dec 1, 2026", and nothing for no date. The server writes some times as "2026-12-01 00:00:00", in UTC,
+// which not every web view reads as it is.
+export function day(time: string | null): string {
+  const date = new Date(time?.replace(/^(\S+) (\S+)$/, "$1T$2Z") ?? NaN);
+  return Number.isNaN(date.getTime()) ? "" : DAY.format(date);
+}
 
 // "48 min", or "7 hr 5 min".
 export function length(seconds: number): string {

@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { TextButton } from "../components/buttons";
 import { PlusIcon, UploadIcon } from "../components/icons";
+import { ListTitle } from "../components/list-title";
 import { Loaded, Note, PageTitle, Shelf } from "../components/page";
 import { SongTable } from "../components/song-table";
 import { AlbumTiles, ArtistTiles, PlaylistTiles, VideoTiles } from "../components/tiles";
@@ -12,6 +13,7 @@ import { pageNumber } from "../frame/places";
 import { useServer } from "../lib/context";
 import { isOffline } from "../lib/trouble";
 import { useLibrary } from "../library";
+import { useView } from "../lists/view";
 import { mostPlayedFirst, newestFirst, recentlyPlayedFirst } from "../orders";
 
 // With no connection the app opens at what is on this computer. Later on, Home is Home.
@@ -90,17 +92,26 @@ export function HomePage() {
 export function PlaylistsPage() {
   const playlists = useQuery(useLibrary().playlists);
   const newPlaylist = useNewPlaylist();
+  const [view, setView] = useView();
   return (
     <>
-      <div className="flex items-start justify-between">
-        <PageTitle>Playlists</PageTitle>
-        <TextButton onClick={newPlaylist}>
-          <PlusIcon className="size-4" /> New playlist
-        </TextButton>
-      </div>
+      <ListTitle
+        title="Playlists"
+        view={view}
+        onView={setView}
+        beside={
+          <TextButton onClick={newPlaylist}>
+            <PlusIcon className="size-4" /> New playlist
+          </TextButton>
+        }
+      />
       <Loaded query={playlists} what="your playlists">
         {(all) =>
-          all.length ? <PlaylistTiles items={recentlyPlayedFirst(all)} main /> : <Note>No playlists yet.</Note>
+          all.length ? (
+            <PlaylistTiles items={recentlyPlayedFirst(all)} main view={view} />
+          ) : (
+            <Note>No playlists yet.</Note>
+          )
         }
       </Loaded>
     </>
@@ -109,13 +120,14 @@ export function PlaylistsPage() {
 
 export function ArtistsPage() {
   const artists = useQuery(useLibrary().artists);
+  const [view, setView] = useView();
   return (
     <>
-      <PageTitle>Artists</PageTitle>
+      <ListTitle title="Artists" view={view} onView={setView} />
       <Loaded query={artists} what="your artists">
         {(all) =>
           all.length ? (
-            <ArtistTiles items={mostPlayedFirst(all)} main />
+            <ArtistTiles items={mostPlayedFirst(all)} main view={view} />
           ) : (
             <NoMusic>No artists yet. They come with the music you upload.</NoMusic>
           )
@@ -127,13 +139,14 @@ export function ArtistsPage() {
 
 export function AlbumsPage() {
   const albums = useQuery(useLibrary().albums);
+  const [view, setView] = useView();
   return (
     <>
-      <PageTitle>Albums</PageTitle>
+      <ListTitle title="Albums" view={view} onView={setView} />
       <Loaded query={albums} what="your albums">
         {(all) =>
           all.length ? (
-            <AlbumTiles items={newestFirst(all)} main />
+            <AlbumTiles items={newestFirst(all)} main view={view} />
           ) : (
             <NoMusic>No albums yet. They come with the music you upload.</NoMusic>
           )
